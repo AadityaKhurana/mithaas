@@ -42,6 +42,7 @@ export default function DevTestPage() {
   const wsRef = useRef<MithaasWsClient | null>(null);
   const micRef = useRef<MicCaptureHandle | null>(null);
   const transcribeRef = useRef<TranscribeStreamHandle | null>(null);
+  const cancelMockRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
@@ -80,6 +81,10 @@ export default function DevTestPage() {
           };
           if (idx === -1) {
             return [...prev, nextItem];
+          }
+          // Never let a stale partial overwrite a locked final caption.
+          if (prev[idx].isPartial === false && nextItem.isPartial === true) {
+            return prev;
           }
           const copy = prev.slice();
           copy[idx] = nextItem;
@@ -135,6 +140,8 @@ export default function DevTestPage() {
   }
 
   async function stopAudioPipeline() {
+    cancelMockRef.current?.();
+    cancelMockRef.current = null;
     const mic = micRef.current;
     micRef.current = null;
     if (mic) {
@@ -191,7 +198,8 @@ export default function DevTestPage() {
       return;
     }
     setMockSpeechText("");
-    emitMockCaptions({
+    cancelMockRef.current?.();
+    cancelMockRef.current = emitMockCaptions({
       text,
       partialIntervalMs: 250,
       onCaption: (caption) => {
