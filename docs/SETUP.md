@@ -54,3 +54,16 @@ For local development, copy `frontend/.env.example` to `frontend/.env.local` and
 
 ## Tear down
 After the event, Person D runs `cd infra && npx cdk destroy`.
+
+## For teammates
+1. Sign in to the AWS console with the **IAM user** Person D sent you. Never use root credentials or root access keys.
+2. In the console, create an access key for your own user, then run `aws configure` with your own key, region `ap-south-1`, output `json`. Never commit keys or `.env` files.
+3. Wait until PR #1 is merged, then `git checkout main && git pull`. Create your own branch from `main` (e.g. `person-c/backend`); never commit to `main`.
+4. Install and check: `npm ci && npm run build`.
+5. Deploy infrastructure changes (bootstrap is already done):
+   ```
+   cd infra
+   npx cdk diff
+   npx cdk deploy
+   ```
+6. Copy the printed outputs to Person D for the Amplify environment variables.
