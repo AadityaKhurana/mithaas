@@ -1,5 +1,9 @@
 # Infrastructure
 
-Person D works with Person C to add the TypeScript CDK app here, with the stack in `lib/mithaas-stack.ts`.
+CDK app (TypeScript). `lib/mithaas-stack.ts` holds `MithaasStack`; `lib/mithaas-dashboard.ts` is the CloudWatch dashboard (Person D). Person C fills the marked TODO sections in the stack.
 
-The stack will wire the HTTP and WebSocket APIs to the Lambda handlers in [backend/](../backend/), provision DynamoDB and Cognito, and expose the WebSocket URL, HTTP URL, and identity pool ID for the frontend. Coordinate those outputs with the frontend team for Amplify Hosting.
+Region comes from `CDK_DEFAULT_REGION` / `AWS_REGION`, defaulting to `ap-south-1`.
+
+```
+npm run synth      # from repo root
+```
