@@ -43,9 +43,18 @@ export default function DevTestPage() {
   const micRef = useRef<MicCaptureHandle | null>(null);
   const transcribeRef = useRef<TranscribeStreamHandle | null>(null);
   const cancelMockRef = useRef<(() => void) | null>(null);
+  // Monotonic session token prevents a quick PTT tap+release from leaving a session open.
+  const audioSessionRef = useRef(0);
 
   useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        void stopAudioPipeline();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       void stopAudioPipeline();
       wsRef.current?.disconnect();
     };
@@ -140,6 +149,8 @@ export default function DevTestPage() {
   }
 
   async function stopAudioPipeline() {
+    // Invalidate any in-flight startMicCapture/startTranscribeStream call.
+    audioSessionRef.current += 1;
     cancelMockRef.current?.();
     cancelMockRef.current = null;
     const mic = micRef.current;
@@ -161,14 +172,23 @@ export default function DevTestPage() {
   async function handleStartMic() {
     setError(null);
     setChunkCount(0);
+    const sessionId = ++audioSessionRef.current;
     try {
       const mic = await startMicCapture({
         onChunk: ({ pcm, rms: chunkRms }) => {
+          if (audioSessionRef.current !== sessionId) {
+            return;
+          }
           setRms(chunkRms);
           setChunkCount((count) => count + 1);
           transcribeRef.current?.pushAudio(pcm, chunkRms);
         },
       });
+      if (audioSessionRef.current !== sessionId) {
+        // Released/cancelled while getUserMedia was pending — close immediately.
+        await mic.stop();
+        return;
+      }
       micRef.current = mic;
       setMicActive(true);
 
@@ -178,13 +198,23 @@ export default function DevTestPage() {
             wsRef.current?.sendCaption(caption);
           },
           onError: (err) => setError(`Transcribe error: ${err.message}`),
-          onClose: () => setMicActive(false),
+          onClose: () => {
+            if (audioSessionRef.current === sessionId) {
+              setMicActive(false);
+            }
+          },
         });
+        if (audioSessionRef.current !== sessionId) {
+          await transcribe.stop();
+          return;
+        }
         transcribeRef.current = transcribe;
       }
     } catch (err) {
-      await stopAudioPipeline();
-      setError(err instanceof Error ? err.message : String(err));
+      if (audioSessionRef.current === sessionId) {
+        await stopAudioPipeline();
+        setError(err instanceof Error ? err.message : String(err));
+      }
     }
   }
 
@@ -304,7 +334,16 @@ export default function DevTestPage() {
 
       <section style={{ display: "grid", gap: 8, padding: 12, border: "1px solid #ddd", borderRadius: 8, marginBottom: 12 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          {!micActive ? (
+          {roomMode === "push-to-talk" ? (
+            <button
+              onPointerDown={() => void handleStartMic()}
+              onPointerUp={() => void stopAudioPipeline()}
+              onPointerLeave={() => void stopAudioPipeline()}
+              onPointerCancel={() => void stopAudioPipeline()}
+            >
+              {micActive ? "Release to Stop (PTT)" : "Hold to Talk (PTT)"}
+            </button>
+          ) : !micActive ? (
             <button onClick={() => void handleStartMic()}>
               Start Mic (user tap)
             </button>

@@ -18,6 +18,10 @@ export interface MithaasWsClientOptions {
   onError?: (error: Error) => void;
   /** Maximum reconnect attempts after unexpected disconnect (default: 5). */
   maxReconnectAttempts?: number;
+  /** Base delay for exponential reconnect backoff in ms (default: 1000). */
+  reconnectBaseDelayMs?: number;
+  /** Keep-alive ping interval in ms (default: 5 min to stay under API GW 10-min idle timeout). Set 0 to disable. */
+  pingIntervalMs?: number;
 }
 
 export interface CaptionSendInput {
@@ -28,6 +32,8 @@ export interface CaptionSendInput {
   endMs: number;
   rms: number;
 }
+
+const DEFAULT_PING_INTERVAL_MS = 5 * 60 * 1000;
 
 function buildRoomUrl(baseUrl: string, code: string): string {
   const trimmed = baseUrl.trim();
@@ -43,6 +49,8 @@ function buildRoomUrl(baseUrl: string, code: string): string {
 export class MithaasWsClient {
   private readonly url: string;
   private readonly maxReconnectAttempts: number;
+  private readonly reconnectBaseDelayMs: number;
+  private readonly pingIntervalMs: number;
   private readonly onMessage?: (message: ServerMessage) => void;
   private readonly onStatusChange?: (status: WsStatus) => void;
   private readonly onError?: (error: Error) => void;
@@ -53,6 +61,7 @@ export class MithaasWsClient {
   private roomClosed = false;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
   private lastJoin: { displayName: string; role: ConnectionRole } | null = null;
 
   constructor(options: MithaasWsClientOptions) {
@@ -62,6 +71,8 @@ export class MithaasWsClient {
     }
     this.url = buildRoomUrl(baseUrl, options.code);
     this.maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
+    this.reconnectBaseDelayMs = options.reconnectBaseDelayMs ?? 1000;
+    this.pingIntervalMs = options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS;
     this.onMessage = options.onMessage;
     this.onStatusChange = options.onStatusChange;
     this.onError = options.onError;
@@ -72,7 +83,11 @@ export class MithaasWsClient {
   }
 
   connect(): void {
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN ||
+        this.ws.readyState === WebSocket.CONNECTING)
+    ) {
       return;
     }
 
@@ -86,6 +101,7 @@ export class MithaasWsClient {
     ws.onopen = () => {
       this.reconnectAttempts = 0;
       this.setStatus("open");
+      this.startPingTimer();
       if (this.lastJoin) {
         this.send({
           action: "join",
@@ -100,9 +116,16 @@ export class MithaasWsClient {
         return;
       }
       try {
-        const parsed = JSON.parse(event.data) as ServerMessage;
+        const parsed = JSON.parse(event.data) as
+          | ServerMessage
+          | { type: "pong"; serverMs: number };
+        if (parsed.type === "pong") {
+          return;
+        }
         if (parsed.type === "roomClosed") {
           this.roomClosed = true;
+          this.clearPingTimer();
+          this.clearReconnectTimer();
         }
         this.onMessage?.(parsed);
       } catch (err) {
@@ -118,6 +141,7 @@ export class MithaasWsClient {
 
     ws.onclose = () => {
       this.ws = null;
+      this.clearPingTimer();
       if (this.manualClose || this.roomClosed) {
         this.setStatus("disconnected");
         return;
@@ -129,6 +153,7 @@ export class MithaasWsClient {
   disconnect(): void {
     this.manualClose = true;
     this.clearReconnectTimer();
+    this.clearPingTimer();
     if (this.ws) {
       this.ws.close(1000, "client disconnect");
       this.ws = null;
@@ -141,6 +166,14 @@ export class MithaasWsClient {
       return false;
     }
     this.ws.send(JSON.stringify(message));
+    return true;
+  }
+
+  sendPing(): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    this.ws.send(JSON.stringify({ action: "ping" }));
     return true;
   }
 
@@ -173,13 +206,33 @@ export class MithaasWsClient {
     return this.send({ action: "closeRoom" });
   }
 
+  private startPingTimer(): void {
+    this.clearPingTimer();
+    if (this.pingIntervalMs <= 0) {
+      return;
+    }
+    this.pingTimer = setInterval(() => {
+      this.sendPing();
+    }, this.pingIntervalMs);
+  }
+
+  private clearPingTimer(): void {
+    if (this.pingTimer !== null) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+
   private scheduleReconnect(): void {
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       this.setStatus("disconnected");
       return;
     }
     this.reconnectAttempts += 1;
-    const delayMs = Math.min(1000 * 2 ** (this.reconnectAttempts - 1), 10000);
+    const delayMs = Math.min(
+      this.reconnectBaseDelayMs * 2 ** (this.reconnectAttempts - 1),
+      10000
+    );
     this.setStatus("reconnecting");
     this.clearReconnectTimer();
     this.reconnectTimer = setTimeout(() => {

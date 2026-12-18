@@ -47,7 +47,8 @@ function readOptional(raw: string | undefined): string | null {
   return isGiven(raw) ? raw.trim() : null;
 }
 
-const rawEnv = import.meta.env;
+const rawEnv: Partial<ImportMetaEnv> & { DEV?: boolean; BASE_URL?: string } =
+  import.meta.env ?? {};
 const isDev = Boolean(rawEnv.DEV);
 const baseUrl = rawEnv.BASE_URL ?? "/";
 
