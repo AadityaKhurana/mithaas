@@ -1,0 +1,41 @@
+import { Route, Routes, useParams } from "react-router-dom";
+import type { RoomMode } from "../../shared/types.ts";
+
+const DEFAULT_MODE: RoomMode = "open";
+
+function HostPage() {
+  return (
+    <main>
+      <h1>Mithaas — Host</h1>
+      <p>Default room mode: {DEFAULT_MODE}</p>
+    </main>
+  );
+}
+
+function GuestPage() {
+  const { code } = useParams<{ code: string }>();
+  return (
+    <main>
+      <h1>Mithaas — Join Room {code}</h1>
+    </main>
+  );
+}
+
+function ScreenPage() {
+  const { code } = useParams<{ code: string }>();
+  return (
+    <main>
+      <h1>Mithaas — Shared Screen {code}</h1>
+    </main>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<HostPage />} />
+      <Route path="/join/:code" element={<GuestPage />} />
+      <Route path="/screen/:code" element={<ScreenPage />} />
+    </Routes>
+  );
+}
