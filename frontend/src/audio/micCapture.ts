@@ -1,3 +1,5 @@
+import { config } from "../config";
+
 export interface PcmChunkEvent {
   /** Signed 16-bit little-endian PCM at 16 kHz (~100 ms = 3200 bytes). */
   pcm: Uint8Array;
@@ -48,7 +50,7 @@ export async function startMicCapture(
   }
 
   const workletUrl =
-    options.workletUrl ?? `${import.meta.env.BASE_URL}pcm-worklet.js`;
+    options.workletUrl ?? `${config.baseUrl}pcm-worklet.js`;
 
   try {
     await audioContext.audioWorklet.addModule(workletUrl);

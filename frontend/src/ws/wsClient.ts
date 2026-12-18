@@ -1,3 +1,4 @@
+import { config } from "../config";
 import type {
   ClientMessage,
   ConnectionRole,
@@ -55,7 +56,7 @@ export class MithaasWsClient {
   private lastJoin: { displayName: string; role: ConnectionRole } | null = null;
 
   constructor(options: MithaasWsClientOptions) {
-    const baseUrl = options.url ?? import.meta.env.VITE_WS_URL;
+    const baseUrl = options.url ?? config.wsUrl;
     if (!baseUrl) {
       throw new Error("Missing WebSocket URL: pass url or set VITE_WS_URL.");
     }

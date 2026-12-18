@@ -4,7 +4,9 @@ import type {
   RoomMode,
   ServerMessage,
 } from "../../../shared/types.ts";
+import { config } from "../config";
 import {
+  CaptionThrottler,
   startMicCapture,
   startTranscribeStream,
   type MicCaptureHandle,
@@ -23,9 +25,7 @@ interface FeedItem {
 }
 
 export default function DevTestPage() {
-  const [wsUrl, setWsUrl] = useState(
-    import.meta.env.VITE_WS_URL ?? "ws://localhost:8080"
-  );
+  const [wsUrl, setWsUrl] = useState(config.wsUrl);
   const [roomCode, setRoomCode] = useState("ABC123");
   const [displayName, setDisplayName] = useState("Guest 1");
   const [role, setRole] = useState<ConnectionRole>("guest");
@@ -34,6 +34,7 @@ export default function DevTestPage() {
   const [micActive, setMicActive] = useState(false);
   const [rms, setRms] = useState(0);
   const [replyText, setReplyText] = useState("");
+  const [mockSpeechText, setMockSpeechText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [feed, setFeed] = useState<FeedItem[]>([]);
 
@@ -174,6 +175,43 @@ export default function DevTestPage() {
     }
   }
 
+  function handleSimulateSpeech() {
+    const words = mockSpeechText.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      return;
+    }
+    if (!wsRef.current || wsStatus !== "open") {
+      setError("Connect to WebSocket before simulating speech.");
+      return;
+    }
+    setMockSpeechText("");
+    const segmentId = `mock-${Date.now()}`;
+    const startMs = Date.now();
+    const throttler = new CaptionThrottler({
+      partialIntervalMs: 250,
+      onEmit: (caption) => {
+        wsRef.current?.sendCaption(caption);
+      },
+    });
+    words.forEach((_, idx) => {
+      const isFinal = idx === words.length - 1;
+      const text = words.slice(0, idx + 1).join(" ");
+      setTimeout(() => {
+        throttler.push({
+          segmentId,
+          isPartial: !isFinal,
+          text,
+          startMs,
+          endMs: Date.now(),
+          rms: isFinal ? 0.12 : 0.22,
+        });
+        if (isFinal) {
+          throttler.dispose();
+        }
+      }, idx * 200);
+    });
+  }
+
   function handleSendReply() {
     const text = replyText.trim();
     if (!text) {
@@ -291,6 +329,23 @@ export default function DevTestPage() {
             }}
           />
         </div>
+      </section>
+
+      <section style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+        <input
+          style={{ flex: 1, minWidth: 200 }}
+          placeholder="Mock Transcribe: type sentence to emit fake partials → final"
+          value={mockSpeechText}
+          onChange={(e) => setMockSpeechText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              handleSimulateSpeech();
+            }
+          }}
+        />
+        <button onClick={handleSimulateSpeech} disabled={wsStatus !== "open"}>
+          Simulate Caption ({config.mode.transcribe})
+        </button>
       </section>
 
       <section style={{ display: "flex", gap: 8, marginBottom: 12 }}>

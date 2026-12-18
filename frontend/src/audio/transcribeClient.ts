@@ -4,6 +4,7 @@ import {
   type AudioStream,
 } from "@aws-sdk/client-transcribe-streaming";
 import { fromCognitoIdentityPool } from "@aws-sdk/credential-providers";
+import { config } from "../config";
 import { CaptionThrottler, type CaptionPayload } from "./captionThrottle";
 
 export type { CaptionPayload };
@@ -26,7 +27,7 @@ export interface TranscribeStreamHandle {
 const MAX_BUFFERED_CHUNKS = 50; // ~5 seconds cap in memory if network stalls
 
 function resolveAwsCredentials(region: string, identityPoolId?: string) {
-  const poolId = identityPoolId ?? import.meta.env.VITE_IDENTITY_POOL_ID;
+  const poolId = identityPoolId ?? config.identityPoolId;
   if (poolId) {
     return fromCognitoIdentityPool({
       identityPoolId: poolId,
@@ -34,12 +35,11 @@ function resolveAwsCredentials(region: string, identityPoolId?: string) {
     });
   }
 
-  if (import.meta.env.DEV) {
-    const accessKeyId = import.meta.env.VITE_DEV_AWS_ACCESS_KEY_ID;
-    const secretAccessKey = import.meta.env.VITE_DEV_AWS_SECRET_ACCESS_KEY;
-    if (accessKeyId && secretAccessKey) {
-      return { accessKeyId, secretAccessKey };
-    }
+  if (config.isDev && config.devAwsAccessKeyId && config.devAwsSecretAccessKey) {
+    return {
+      accessKeyId: config.devAwsAccessKeyId,
+      secretAccessKey: config.devAwsSecretAccessKey,
+    };
   }
 
   throw new Error(
@@ -56,7 +56,7 @@ function resolveAwsCredentials(region: string, identityPoolId?: string) {
 export async function startTranscribeStream(
   options: TranscribeStreamOptions
 ): Promise<TranscribeStreamHandle> {
-  const region = options.region ?? import.meta.env.VITE_REGION;
+  const region = options.region ?? config.region;
   if (!region) {
     throw new Error("Missing AWS region: set VITE_REGION in your environment file.");
   }
