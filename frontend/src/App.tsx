@@ -1,6 +1,7 @@
 import { Link, Route, Routes, useParams } from "react-router-dom";
 import type { RoomMode } from "../../shared/types.ts";
 import { DevTestPage } from "./dev";
+import DebugPanel from "./dev/DebugPanel";
 
 const DEFAULT_MODE: RoomMode = "open";
 
@@ -34,13 +35,18 @@ function ScreenPage() {
   );
 }
 
+const showDebug = new URLSearchParams(window.location.search).get("debug") === "1";
+
 export default function App() {
   return (
-    <Routes>
+    <>
+      {showDebug && <DebugPanel />}
+      <Routes>
       <Route path="/" element={<HostPage />} />
       <Route path="/join/:code" element={<GuestPage />} />
       <Route path="/screen/:code" element={<ScreenPage />} />
       <Route path="/dev" element={<DevTestPage />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }
