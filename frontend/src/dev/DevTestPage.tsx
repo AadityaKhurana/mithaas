@@ -33,6 +33,7 @@ export default function DevTestPage() {
   const [roomMode, setRoomMode] = useState<RoomMode>("open");
   const [micActive, setMicActive] = useState(false);
   const [rms, setRms] = useState(0);
+  const [chunkCount, setChunkCount] = useState(0);
   const [replyText, setReplyText] = useState("");
   const [mockSpeechText, setMockSpeechText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -149,26 +150,31 @@ export default function DevTestPage() {
   }
 
   // Called strictly from a user tap/click.
+  // Starts mic capture immediately so iOS Safari keeps AudioContext inside the tap gesture.
   async function handleStartMic() {
     setError(null);
+    setChunkCount(0);
     try {
-      const transcribe = await startTranscribeStream({
-        onCaption: (caption) => {
-          wsRef.current?.sendCaption(caption);
-        },
-        onError: (err) => setError(`Transcribe error: ${err.message}`),
-        onClose: () => setMicActive(false),
-      });
-      transcribeRef.current = transcribe;
-
       const mic = await startMicCapture({
         onChunk: ({ pcm, rms: chunkRms }) => {
           setRms(chunkRms);
-          transcribe.pushAudio(pcm, chunkRms);
+          setChunkCount((count) => count + 1);
+          transcribeRef.current?.pushAudio(pcm, chunkRms);
         },
       });
       micRef.current = mic;
       setMicActive(true);
+
+      if (config.mode.transcribe === "real") {
+        const transcribe = await startTranscribeStream({
+          onCaption: (caption) => {
+            wsRef.current?.sendCaption(caption);
+          },
+          onError: (err) => setError(`Transcribe error: ${err.message}`),
+          onClose: () => setMicActive(false),
+        });
+        transcribeRef.current = transcribe;
+      }
     } catch (err) {
       await stopAudioPipeline();
       setError(err instanceof Error ? err.message : String(err));
@@ -378,6 +384,30 @@ export default function DevTestPage() {
           );
         })}
       </section>
+
+      <aside
+        aria-label="Debug overlay"
+        style={{
+          position: "fixed",
+          right: 12,
+          bottom: 12,
+          background: "rgba(17, 24, 39, 0.92)",
+          color: "#f9fafb",
+          fontFamily: "ui-monospace, monospace",
+          fontSize: 12,
+          padding: "10px 12px",
+          borderRadius: 8,
+          minWidth: 190,
+          lineHeight: 1.5,
+        }}
+      >
+        <div style={{ fontWeight: 700, marginBottom: 4 }}>Debug Overlay</div>
+        <div>mic level: {rms.toFixed(3)}</div>
+        <div>chunks: {chunkCount}</div>
+        <div>ws: {config.mode.ws}</div>
+        <div>transcribe: {config.mode.transcribe}</div>
+        <div>http: {config.mode.http}</div>
+      </aside>
     </main>
   );
 }

@@ -25,6 +25,8 @@ interface WorkletMessage {
 /**
  * Starts capturing microphone audio as 16 kHz, 16-bit LE PCM (~100 ms chunks).
  * MUST only be called directly from a user interaction (tap/click).
+ * Creates and resumes AudioContext BEFORE awaiting getUserMedia so iOS Safari
+ * keeps the user-gesture activation active.
  * Never stores audio on disk or in browser storage.
  */
 export async function startMicCapture(
@@ -34,19 +36,27 @@ export async function startMicCapture(
     throw new Error("Microphone capture is not supported in this browser.");
   }
 
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
-    video: false,
-  });
-
+  // Create and resume AudioContext synchronously inside the user tap
+  // before awaiting getUserMedia (required for reliable iOS Safari playback/capture).
   const audioContext = new AudioContext({ sampleRate: 16000 });
-  if (audioContext.state === "suspended") {
-    await audioContext.resume();
+  const resumePromise =
+    audioContext.state === "suspended" ? audioContext.resume() : Promise.resolve();
+
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: false,
+    });
+    await resumePromise;
+  } catch (err) {
+    await audioContext.close().catch(() => {});
+    throw err;
   }
 
   const workletUrl =
@@ -56,7 +66,7 @@ export async function startMicCapture(
     await audioContext.audioWorklet.addModule(workletUrl);
   } catch (err) {
     stream.getTracks().forEach((track) => track.stop());
-    await audioContext.close();
+    await audioContext.close().catch(() => {});
     throw err;
   }
 
@@ -89,11 +99,12 @@ export async function startMicCapture(
         return;
       }
       stopped = true;
+      workletNode.port.postMessage({ type: "stop" });
       workletNode.port.onmessage = null;
       source.disconnect();
       workletNode.disconnect();
       stream.getTracks().forEach((track) => track.stop());
-      await audioContext.close();
+      await audioContext.close().catch(() => {});
     },
   };
 }
