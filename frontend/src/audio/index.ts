@@ -14,3 +14,6 @@ export type {
   TranscribeStreamHandle,
   TranscribeStreamOptions,
 } from "./transcribeClient";
+
+export { useTranscribe } from "./useTranscribe";
+export type { TranscribeController, UseTranscribeOptions } from "./useTranscribe";
