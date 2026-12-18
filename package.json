@@ -1,0 +1,13 @@
+{
+  "name": "mithaas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Live named captions for deaf and hard-of-hearing guests at a festive dinner",
+  "engines": { "node": ">=20" },
+  "workspaces": ["shared", "infra", "backend", "frontend"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "synth": "npm run synth --workspace @mithaas/infra",
+    "lint": "npm run lint --workspaces --if-present"
+  }
+}
