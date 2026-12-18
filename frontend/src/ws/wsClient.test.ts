@@ -115,4 +115,23 @@ describe("MithaasWsClient", () => {
     expect(client.getStatus()).toBe("disconnected");
     expect(statuses).not.toContain("reconnecting");
   });
+
+  it("queues replies while disconnected, drops partials, and flushes after join on reconnect", () => {
+    const client = new MithaasWsClient({
+      url: "ws://localhost:8080",
+      code: "abc123",
+      pingIntervalMs: 0,
+    });
+    client.join("Asha", "guest");
+    client.connect();
+    expect(client.sendReply("hi")).toBe(false);
+    client.sendCaption({ segmentId: "s1", isPartial: true, text: "x", startMs: 0, endMs: 1, rms: 0.1 });
+    client.sendCaption({ segmentId: "s1", isPartial: false, text: "x y", startMs: 0, endMs: 2, rms: 0.1 });
+
+    const ws = MockWebSocket.instances[0];
+    ws.triggerOpen();
+    const actions = ws.sent.map((s) => JSON.parse(s).action);
+    expect(actions).toEqual(["join", "reply", "caption"]);
+    client.disconnect();
+  });
 });

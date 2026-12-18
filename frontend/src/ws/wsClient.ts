@@ -16,7 +16,7 @@ export interface MithaasWsClientOptions {
   onMessage?: (message: ServerMessage) => void;
   onStatusChange?: (status: WsStatus) => void;
   onError?: (error: Error) => void;
-  /** Maximum reconnect attempts after unexpected disconnect (default: 5). */
+  /** Maximum reconnect attempts after unexpected disconnect (default: unlimited; delay caps at 10 s). */
   maxReconnectAttempts?: number;
   /** Base delay for exponential reconnect backoff in ms (default: 1000). */
   reconnectBaseDelayMs?: number;
@@ -34,6 +34,8 @@ export interface CaptionSendInput {
 }
 
 const DEFAULT_PING_INTERVAL_MS = 5 * 60 * 1000;
+/** Max messages held while disconnected; oldest are dropped first. */
+const MAX_QUEUED_MESSAGES = 100;
 
 function buildRoomUrl(baseUrl: string, code: string): string {
   const trimmed = baseUrl.trim();
@@ -63,6 +65,7 @@ export class MithaasWsClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private lastJoin: { displayName: string; role: ConnectionRole } | null = null;
+  private queue: ClientMessage[] = [];
 
   constructor(options: MithaasWsClientOptions) {
     const baseUrl = options.url ?? config.wsUrl;
@@ -70,7 +73,7 @@ export class MithaasWsClient {
       throw new Error("Missing WebSocket URL: pass url or set VITE_WS_URL.");
     }
     this.url = buildRoomUrl(baseUrl, options.code);
-    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
+    this.maxReconnectAttempts = options.maxReconnectAttempts ?? Number.POSITIVE_INFINITY;
     this.reconnectBaseDelayMs = options.reconnectBaseDelayMs ?? 1000;
     this.pingIntervalMs = options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS;
     this.onMessage = options.onMessage;
@@ -109,6 +112,7 @@ export class MithaasWsClient {
           role: this.lastJoin.role,
         });
       }
+      this.flushQueue();
     };
 
     ws.onmessage = (event: MessageEvent<unknown>) => {
@@ -152,6 +156,7 @@ export class MithaasWsClient {
 
   disconnect(): void {
     this.manualClose = true;
+    this.queue = [];
     this.clearReconnectTimer();
     this.clearPingTimer();
     if (this.ws) {
@@ -161,12 +166,42 @@ export class MithaasWsClient {
     this.setStatus("disconnected");
   }
 
+  /**
+   * Sends now if the socket is open and returns true. Otherwise returns false and,
+   * unless the message is a join (re-sent on open) or a stale partial caption,
+   * queues it for delivery after the next reconnect.
+   */
   send(message: ClientMessage): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      this.enqueue(message);
       return false;
     }
     this.ws.send(JSON.stringify(message));
     return true;
+  }
+
+  private enqueue(message: ClientMessage): void {
+    if (this.manualClose || this.roomClosed) {
+      return;
+    }
+    if (message.action === "join") {
+      return;
+    }
+    if (message.action === "caption" && message.isPartial) {
+      return;
+    }
+    this.queue.push(message);
+    if (this.queue.length > MAX_QUEUED_MESSAGES) {
+      this.queue.shift();
+    }
+  }
+
+  private flushQueue(): void {
+    const pending = this.queue;
+    this.queue = [];
+    for (const message of pending) {
+      this.send(message);
+    }
   }
 
   sendPing(): boolean {
