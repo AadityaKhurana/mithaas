@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "config:check": "node scripts/check-config.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-transcribe-streaming": "^3.700.0",
