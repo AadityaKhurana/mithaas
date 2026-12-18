@@ -1,5 +1,6 @@
-import { Route, Routes, useParams } from "react-router-dom";
+import { Link, Route, Routes, useParams } from "react-router-dom";
 import type { RoomMode } from "../../shared/types.ts";
+import { DevTestPage } from "./dev";
 
 const DEFAULT_MODE: RoomMode = "open";
 
@@ -8,6 +9,9 @@ function HostPage() {
     <main>
       <h1>Mithaas — Host</h1>
       <p>Default room mode: {DEFAULT_MODE}</p>
+      <p>
+        <Link to="/dev">Open Person A Dev Harness</Link>
+      </p>
     </main>
   );
 }
@@ -36,6 +40,7 @@ export default function App() {
       <Route path="/" element={<HostPage />} />
       <Route path="/join/:code" element={<GuestPage />} />
       <Route path="/screen/:code" element={<ScreenPage />} />
+      <Route path="/dev" element={<DevTestPage />} />
     </Routes>
   );
 }
