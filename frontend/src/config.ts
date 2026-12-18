@@ -86,6 +86,6 @@ const mockServices = (
   .filter(([, m]) => m === "mock")
   .map(([name]) => name);
 
-if (mockServices.length > 0) {
+if (isDev && mockServices.length > 0) {
   console.info(`[config] mock mode active for: ${mockServices.join(", ")}`);
 }
