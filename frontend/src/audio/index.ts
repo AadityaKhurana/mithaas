@@ -8,8 +8,9 @@ export type {
 export { CaptionThrottler } from "./captionThrottle";
 export type { CaptionPayload, CaptionThrottlerOptions } from "./captionThrottle";
 
-export { startTranscribeStream } from "./transcribeClient";
+export { emitMockCaptions, startTranscribeStream } from "./transcribeClient";
 export type {
+  MockTranscribeOptions,
   TranscribeStreamHandle,
   TranscribeStreamOptions,
 } from "./transcribeClient";

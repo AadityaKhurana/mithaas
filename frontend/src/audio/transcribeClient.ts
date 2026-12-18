@@ -35,6 +35,7 @@ function resolveAwsCredentials(region: string, identityPoolId?: string) {
     });
   }
 
+  // Dev keys are strictly gated on config.isDev (statically false in prod builds).
   if (config.isDev && config.devAwsAccessKeyId && config.devAwsSecretAccessKey) {
     return {
       accessKeyId: config.devAwsAccessKeyId,
@@ -47,15 +48,76 @@ function resolveAwsCredentials(region: string, identityPoolId?: string) {
   );
 }
 
+export interface MockTranscribeOptions {
+  text: string;
+  partialIntervalMs?: number;
+  wordIntervalMs?: number;
+  onCaption: (caption: CaptionPayload) => void;
+}
+
+/**
+ * Mock Transcribe: turns typed text into realistic fake partial -> final
+ * CaptionPayload events using the same CaptionThrottler as real streaming.
+ * Returns a cancel function to clear any scheduled timers.
+ * Never logs caption text.
+ */
+export function emitMockCaptions(options: MockTranscribeOptions): () => void {
+  const words = options.text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return () => {};
+  }
+
+  const segmentId = `mock-${Date.now()}`;
+  const startMs = Date.now();
+  const wordIntervalMs = options.wordIntervalMs ?? 220;
+  const throttler = new CaptionThrottler({
+    partialIntervalMs: options.partialIntervalMs ?? 250,
+    onEmit: options.onCaption,
+  });
+
+  const timers: Array<ReturnType<typeof setTimeout>> = [];
+  words.forEach((_, idx) => {
+    const isFinal = idx === words.length - 1;
+    const partialText = words.slice(0, idx + 1).join(" ");
+    const timer = setTimeout(() => {
+      throttler.push({
+        segmentId,
+        isPartial: !isFinal,
+        text: partialText,
+        startMs,
+        endMs: Date.now(),
+        rms: isFinal ? 0.14 : 0.24,
+      });
+      if (isFinal) {
+        throttler.dispose();
+      }
+    }, idx * wordIntervalMs);
+    timers.push(timer);
+  });
+
+  return () => {
+    for (const timer of timers) {
+      clearTimeout(timer);
+    }
+    throttler.dispose();
+  };
+}
+
 /**
  * Streams 16 kHz, 16-bit LE PCM audio chunks directly to Amazon Transcribe
- * (en-IN, partial-results stabilization high).
+ * (en-IN, partial-results stabilization high) when config.mode.transcribe is "real".
  * Emits throttled partial captions (~4/s) and immediate finals.
  * Never logs caption text and never stores audio.
  */
 export async function startTranscribeStream(
   options: TranscribeStreamOptions
 ): Promise<TranscribeStreamHandle> {
+  if (config.mode.transcribe !== "real" && !options.identityPoolId) {
+    throw new Error(
+      "Transcribe is running in mock mode (no credentials configured). Use emitMockCaptions() on the dev page or configure VITE_IDENTITY_POOL_ID and VITE_REGION."
+    );
+  }
+
   const region = options.region ?? config.region;
   if (!region) {
     throw new Error("Missing AWS region: set VITE_REGION in your environment file.");

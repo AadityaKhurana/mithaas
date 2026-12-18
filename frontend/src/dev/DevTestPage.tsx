@@ -6,7 +6,7 @@ import type {
 } from "../../../shared/types.ts";
 import { config } from "../config";
 import {
-  CaptionThrottler,
+  emitMockCaptions,
   startMicCapture,
   startTranscribeStream,
   type MicCaptureHandle,
@@ -176,8 +176,8 @@ export default function DevTestPage() {
   }
 
   function handleSimulateSpeech() {
-    const words = mockSpeechText.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
+    const text = mockSpeechText.trim();
+    if (!text) {
       return;
     }
     if (!wsRef.current || wsStatus !== "open") {
@@ -185,30 +185,12 @@ export default function DevTestPage() {
       return;
     }
     setMockSpeechText("");
-    const segmentId = `mock-${Date.now()}`;
-    const startMs = Date.now();
-    const throttler = new CaptionThrottler({
+    emitMockCaptions({
+      text,
       partialIntervalMs: 250,
-      onEmit: (caption) => {
+      onCaption: (caption) => {
         wsRef.current?.sendCaption(caption);
       },
-    });
-    words.forEach((_, idx) => {
-      const isFinal = idx === words.length - 1;
-      const text = words.slice(0, idx + 1).join(" ");
-      setTimeout(() => {
-        throttler.push({
-          segmentId,
-          isPartial: !isFinal,
-          text,
-          startMs,
-          endMs: Date.now(),
-          rms: isFinal ? 0.12 : 0.22,
-        });
-        if (isFinal) {
-          throttler.dispose();
-        }
-      }, idx * 200);
     });
   }
 
