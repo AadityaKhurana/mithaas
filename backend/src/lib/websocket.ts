@@ -20,9 +20,12 @@ export function readJoin(event: WebSocketEvent): Extract<ClientMessage, { action
   if (body?.action !== "join" || typeof body.displayName !== "string") return;
   const displayName = body.displayName.trim();
   if (!displayName || displayName.length > 60) return;
-  const { role } = body;
+  const { role, hostToken } = body;
   if (role !== "guest" && role !== "host" && role !== "screen") return;
-  return { action: "join", displayName, role };
+  if (hostToken !== undefined && (
+    role !== "host" || typeof hostToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(hostToken)
+  )) return;
+  return { action: "join", displayName, role, hostToken };
 }
 
 export function readCaption(event: WebSocketEvent): Extract<ClientMessage, { action: "caption" }> | undefined {

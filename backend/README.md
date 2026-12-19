@@ -1,6 +1,6 @@
 # Backend
 
-The backend covers creating a room, connecting, joining, relaying captions, publishing demo metrics, and disconnecting. Client and server message shapes live in [shared/types.ts](../shared/types.ts).
+The backend covers room creation and closure, connection and join, captions and typed replies, mode changes, and demo metrics. Client and server message shapes live in [shared/types.ts](../shared/types.ts).
 
 ## Build locally
 
@@ -25,6 +25,10 @@ Use Lambda proxy integrations and set the WebSocket route selection expression t
 | WebSocket `join` | `join.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX`, `TURNS_TABLE` | Get room, query connection index, get/update/query/delete connections, query turns, manage connections |
 | WebSocket `caption` | `caption.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX`, `TURNS_TABLE` | Get room, query connection index, get/query/delete connections, put turn, manage connections |
 | WebSocket `metric` | `metric.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX` | Get room, query connection index, get connection, write function logs |
+| WebSocket `reply` | `reply.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX`, `TURNS_TABLE` | Check room, resolve sender, store and relay reply |
+| WebSocket `setMode` | `setMode.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX` | Resolve host, update mode, relay to room |
+| WebSocket `closeRoom` | `closeRoom.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX` | Resolve host and atomically mark the room closed |
+| Rooms DynamoDB stream | `purgeRoom.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `TURNS_TABLE`, `WS_MANAGEMENT_URL` | Delete turns, notify and disconnect sockets, then delete connection and room records |
 | WebSocket `$disconnect` | `disconnect.handler` | `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX` | Query connection index, get/delete connection |
 
 `FRONTEND_URL` is the browser app's origin. For the API Gateway execute-api hostname, the WebSocket handlers derive the HTTPS callback endpoint from the request domain and stage. If using a custom domain, set `WS_MANAGEMENT_URL` on `join` and `caption` to the HTTPS callback base, including any API mapping path. Scope `execute-api:ManageConnections` to that WebSocket API and stage. [AWS callback endpoint documentation](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-how-to-call-websocket-api-connections.html)
@@ -37,6 +41,8 @@ Use Lambda proxy integrations and set the WebSocket route selection expression t
 
 Use string keys, on-demand billing, and the numeric `ttl` attribute on all three tables. The six-character room code also serves as `roomId`. A room, its connections, and its final captions share a six-hour expiration. The Turns sort key starts with a padded timestamp and includes both the segment and connection IDs so separate connections can store a final at the same time.
 
+Enable a `NEW_IMAGE` stream on Rooms. The purge handler consumes the transition to `closed` and retries interrupted cleanup. Connect, join, and turn writes condition their transactions on the room still being open. The purge handler deletes saved turns before sending `roomClosed`, then disconnects clients and removes the connection and room records.
+
 ## Basic smoke test after wiring
 
 1. Send `POST /rooms` and expect HTTP 201 with `roomId`, `code`, `mode`, `joinUrl`, and `screenUrl`.
@@ -46,4 +52,6 @@ Use string keys, on-demand billing, and the numeric `ttl` attribute on all three
 
 Once joined, a client can send `{"action":"metric","name":"CaptionDelayMs","value":180}`. The handler emits dimensionless CloudWatch EMF under `Mithaas`. `CaptionDelayMs` and `PartialDelayMs` accept nonnegative milliseconds up to the six-hour room lifetime. `WrongSpeaker` and `DuplicateCaption` accept a single event count of 0 or 1. The log contains the metric and timestamp.
 
-Rooms start in open mode. The role in a join message is a client-declared display role. Host authorization, room closure and immediate deletion, typed replies, and mode switching are pending.
+Rooms start in open mode. The creator receives a private `hostToken` from `POST /rooms`. Keep it in the host session and send it with `{"action":"join","role":"host","displayName":"Host","hostToken":"…"}`, including after reconnecting. The join and screen URLs contain only the room code. This verified host connection can send `{"action":"setMode","mode":"push-to-talk"}` and `{"action":"closeRoom"}`. Rooms created before host tokens were introduced expire through their existing TTL.
+
+Joined participants can send `{"action":"reply","text":"Hello"}`. The backend stores it as a typed turn, relays it to the room, and includes it when replaying the last ten final turns. The join handler also sends the current room mode.

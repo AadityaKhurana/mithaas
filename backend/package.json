@@ -5,7 +5,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "esbuild src/createRoom.ts src/connect.ts src/join.ts src/caption.ts src/disconnect.ts src/metric.ts --bundle --platform=node --target=node22 --outdir=dist"
+    "build": "esbuild src/createRoom.ts src/connect.ts src/join.ts src/caption.ts src/reply.ts src/setMode.ts src/closeRoom.ts src/purgeRoom.ts src/disconnect.ts src/metric.ts --bundle --platform=node --target=node22 --outdir=dist"
   },
   "dependencies": {
     "@aws-sdk/client-apigatewaymanagementapi": "^3.0.0",

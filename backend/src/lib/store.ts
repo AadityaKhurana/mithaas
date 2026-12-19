@@ -1,5 +1,8 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBClient, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand,
+  type TransactWriteCommandInput,
+} from "@aws-sdk/lib-dynamodb";
 import { setTimeout } from "node:timers/promises";
 import type { ConnectionRole, RoomMode, ServerMessage } from "../../../shared/types";
 
@@ -22,6 +25,7 @@ export interface Room {
   mode: RoomMode;
   createdAt: number;
   ttl: number;
+  hostTokenHash?: string;
 }
 
 export interface Connection {
@@ -31,9 +35,37 @@ export interface Connection {
   displayName?: string;
   role?: ConnectionRole;
   colour?: string;
+  hostAuthorized?: boolean;
 }
 
 export type Caption = Extract<ServerMessage, { type: "caption" }>;
+export type TypedReply = Extract<ServerMessage, { type: "typed" }>;
+
+export function roomCondition(room: Pick<Room, "roomId" | "ttl">) {
+  return {
+    TableName: env("ROOMS_TABLE"),
+    Key: { roomId: room.roomId },
+    ConditionExpression: "#status = :open AND #ttl = :ttl AND #ttl > :now",
+    ExpressionAttributeNames: { "#status": "status", "#ttl": "ttl" },
+    ExpressionAttributeValues: { ":open": "open", ":ttl": room.ttl, ":now": nowSeconds() },
+  };
+}
+
+export async function writeWhileRoomOpen(
+  room: Pick<Room, "roomId" | "ttl">,
+  write: NonNullable<TransactWriteCommandInput["TransactItems"]>[number],
+): Promise<boolean> {
+  try {
+    await db.send(new TransactWriteCommand({
+      TransactItems: [{ ConditionCheck: roomCondition(room) }, write],
+    }));
+    return true;
+  } catch (error) {
+    if (error instanceof TransactionCanceledException &&
+        error.CancellationReasons?.some((reason) => reason.Code === "ConditionalCheckFailed")) return false;
+    throw error;
+  }
+}
 
 export async function openRoom(roomId: string): Promise<Room | undefined> {
   const { Item } = await db.send(new GetCommand({
@@ -70,8 +102,8 @@ export async function findConnection(connectionId: string): Promise<Connection |
   }
 }
 
-export async function recentCaptions(roomId: string): Promise<Caption[]> {
-  const captions: Caption[] = [];
+export async function recentTurns(roomId: string): Promise<Array<Caption | TypedReply>> {
+  const turns: Array<Caption | TypedReply> = [];
   let cursor: Record<string, unknown> | undefined;
   do {
     const page = await db.send(new QueryCommand({
@@ -83,13 +115,19 @@ export async function recentCaptions(roomId: string): Promise<Caption[]> {
       ExclusiveStartKey: cursor,
       ScanIndexForward: false,
       ConsistentRead: true,
-      Limit: 10 - captions.length,
+      Limit: 10 - turns.length,
     }));
     for (const item of page.Items ?? []) {
-      const { type, segmentId, speaker, colour, isPartial, text, startMs, serverMs } = item as Caption;
-      captions.push({ type, segmentId, speaker, colour, isPartial, text, startMs, serverMs });
+      const turn = item as Caption | TypedReply;
+      const { type, speaker, text, serverMs } = turn;
+      if (type === "typed") {
+        turns.push({ type, speaker, text, serverMs });
+      } else {
+        const { segmentId, colour, isPartial, startMs } = turn;
+        turns.push({ type, segmentId, speaker, colour, isPartial, text, startMs, serverMs });
+      }
     }
     cursor = page.LastEvaluatedKey;
-  } while (cursor && captions.length < 10);
-  return captions.reverse();
+  } while (cursor && turns.length < 10);
+  return turns.reverse();
 }

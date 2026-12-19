@@ -6,6 +6,15 @@
 export type RoomMode = "open" | "push-to-talk";
 export type ConnectionRole = "guest" | "screen" | "host";
 
+export type CreateRoomResponse = {
+  roomId: string;
+  code: string;
+  mode: RoomMode;
+  joinUrl: string;
+  screenUrl: string;
+  hostToken: string;
+};
+
 export const METRIC_NAMESPACE = "Mithaas";
 
 export type MetricName =
@@ -20,6 +29,7 @@ export type JoinMessage = {
   action: "join";
   displayName: string;
   role: ConnectionRole;
+  hostToken?: string;
 };
 
 export type CaptionMessage = {

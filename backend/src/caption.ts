@@ -1,6 +1,5 @@
-import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { broadcast, managementClient } from "./lib/broadcast";
-import { db, env, findConnection, nowSeconds, openRoom, type Caption } from "./lib/store";
+import { env, findConnection, nowSeconds, openRoom, writeWhileRoomOpen, type Caption } from "./lib/store";
 import { readCaption, type WebSocketEvent } from "./lib/websocket";
 
 export async function handler(event: WebSocketEvent) {
@@ -32,15 +31,18 @@ export async function handler(event: WebSocketEvent) {
     serverMs: Date.now(),
   };
   if (!isPartial) {
-    await db.send(new PutCommand({
-      TableName: env("TURNS_TABLE"),
-      Item: {
-        ...caption,
-        roomId,
-        turnKey: `${String(startMs).padStart(16, "0")}#${segmentId}#${connectionId}`,
-        ttl: room.ttl,
+    const saved = await writeWhileRoomOpen(room, {
+      Put: {
+        TableName: env("TURNS_TABLE"),
+        Item: {
+          ...caption,
+          roomId,
+          turnKey: `${String(startMs).padStart(16, "0")}#${segmentId}#${connectionId}`,
+          ttl: room.ttl,
+        },
       },
-    }));
+    });
+    if (!saved) return { statusCode: 404, body: "Room unavailable" };
   }
   await broadcast(managementClient(event), roomId, caption);
   return { statusCode: 200 };

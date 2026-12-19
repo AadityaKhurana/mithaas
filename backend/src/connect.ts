@@ -1,5 +1,4 @@
-import { PutCommand } from "@aws-sdk/lib-dynamodb";
-import { db, env, openRoom, type Connection } from "./lib/store";
+import { env, openRoom, writeWhileRoomOpen, type Connection } from "./lib/store";
 import type { WebSocketEvent } from "./lib/websocket";
 
 export async function handler(event: WebSocketEvent) {
@@ -16,9 +15,9 @@ export async function handler(event: WebSocketEvent) {
     connectionId: event.requestContext.connectionId,
     ttl: room.ttl,
   };
-  await db.send(new PutCommand({
-    TableName: env("CONNECTIONS_TABLE"),
-    Item: connection,
-  }));
+  const saved = await writeWhileRoomOpen(room, {
+    Put: { TableName: env("CONNECTIONS_TABLE"), Item: connection },
+  });
+  if (!saved) return { statusCode: 404, body: "Room unavailable" };
   return { statusCode: 200 };
 }
