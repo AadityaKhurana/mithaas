@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
 import ResponsiveTranscript from "../components/ResponsiveTranscript";
+import { createCaptionMetrics } from "../components/captionMetrics";
 import { toTranscriptTurn, updateTranscript, type TranscriptTurn } from "../components/transcript";
 import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 
@@ -30,17 +31,27 @@ function ScreenPage() {
     if (!isValidRoomCode) return;
 
     setRoomClosed(false);
+    const screenName = `Dinner Screen ${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
+    let replayComplete = false;
+    const recordCaption = createCaptionMetrics((name, value) => client.sendMetric(name, value));
 
     const client = new MithaasWsClient({
       code: normalizedCode,
 
       onMessage: (message: ServerMessage) => {
-        if (message.type === "mode" || (message.type === "presence" && message.joined === "Dinner Screen")) {
+        const joined = message.type === "presence" && message.joined === screenName;
+        if (joined) {
+          // The backend replays history before broadcasting this screen's join.
+          replayComplete = true;
+        }
+        if (message.type === "mode" || joined) {
           setConnectionStatus("open");
         }
 
         if (message.type === "caption" || message.type === "typed") {
-          addTurn(toTranscriptTurn(message));
+          const turn = toTranscriptTurn(message);
+          addTurn(turn);
+          if (message.type === "caption" && replayComplete) recordCaption(turn, Date.now());
         }
 
         if (message.type === "roomClosed") {
@@ -50,7 +61,10 @@ function ScreenPage() {
         }
       },
 
-      onStatusChange: (status) => setConnectionStatus(status === "open" ? "connecting" : status),
+      onStatusChange: (status) => {
+        replayComplete = false;
+        setConnectionStatus(status === "open" ? "connecting" : status);
+      },
       onError: () => {
         setConnectionStatus("error");
       },
@@ -59,7 +73,7 @@ function ScreenPage() {
     wsClient.current = client;
 
     client.connect();
-    client.join("Dinner Screen", "screen");
+    client.join(screenName, "screen");
 
     return () => {
       client.disconnect();
