@@ -152,56 +152,83 @@ export async function startTranscribeStream(
     }
   }
 
-  const command = new StartStreamTranscriptionCommand({
-    LanguageCode: "en-IN",
-    MediaEncoding: "pcm",
-    MediaSampleRateHertz: 16000,
-    EnablePartialResultsStabilization: true,
-    PartialResultsStability: "high",
-    AudioStream: audioStream(),
-  });
+  /** Opens one Transcribe session. Resolves to a promise that settles when the session ends. */
+  async function openSession(): Promise<{ done: Promise<Error | null> }> {
+    // Transcribe StartTime/EndTime are seconds since THIS stream began.
+    const streamStartMs = Date.now();
+    const response = await client.send(
+      new StartStreamTranscriptionCommand({
+        LanguageCode: "en-IN",
+        MediaEncoding: "pcm",
+        MediaSampleRateHertz: 16000,
+        EnablePartialResultsStabilization: true,
+        PartialResultsStability: "high",
+        AudioStream: audioStream(),
+      }),
+      { abortSignal: abortController.signal }
+    );
 
-  const response = await client.send(command, {
-    abortSignal: abortController.signal,
-  });
-
-  const consumerPromise = (async () => {
-    try {
-      const stream = response.TranscriptResultStream;
-      if (!stream) {
-        return;
-      }
-
-      for await (const event of stream) {
-        const results = event.TranscriptEvent?.Transcript?.Results;
-        if (!results || results.length === 0) {
-          continue;
+    const done = (async (): Promise<Error | null> => {
+      try {
+        const stream = response.TranscriptResultStream;
+        if (!stream) {
+          return null;
         }
-
-        for (const result of results) {
-          const segmentId = result.ResultId;
-          const alternative = result.Alternatives?.[0];
-          const text = alternative?.Transcript?.trim();
-          if (!segmentId || !text) {
+        for await (const event of stream) {
+          const results = event.TranscriptEvent?.Transcript?.Results;
+          if (!results) {
             continue;
           }
-
-          const startMs = Math.round((result.StartTime ?? 0) * 1000);
-          const endMs = Math.round((result.EndTime ?? result.StartTime ?? 0) * 1000);
-
-          throttler.push({
-            segmentId,
-            isPartial: Boolean(result.IsPartial),
-            text,
-            startMs,
-            endMs,
-            rms: latestRms,
-          });
+          for (const result of results) {
+            const segmentId = result.ResultId;
+            const text = result.Alternatives?.[0]?.Transcript?.trim();
+            if (!segmentId || !text) {
+              continue;
+            }
+            const startSec = result.StartTime ?? 0;
+            const endSec = result.EndTime ?? startSec;
+            throttler.push({
+              segmentId,
+              isPartial: Boolean(result.IsPartial),
+              text,
+              startMs: Math.round(streamStartMs + startSec * 1000),
+              endMs: Math.round(streamStartMs + endSec * 1000),
+              rms: latestRms,
+            });
+          }
         }
+        return null;
+      } catch (err) {
+        return err instanceof Error ? err : new Error(String(err));
       }
-    } catch (err) {
-      if (!closed && options.onError) {
-        options.onError(err instanceof Error ? err : new Error(String(err)));
+    })();
+
+    return { done };
+  }
+
+  // A failure to open the first session (bad credentials, no network) throws to the caller.
+  let session = await openSession();
+
+  const supervisor = (async () => {
+    let retried = false;
+    try {
+      for (;;) {
+        const error = await session.done;
+        if (closed || !error) {
+          return;
+        }
+        if (retried) {
+          options.onError?.(error);
+          return;
+        }
+        // Reconnect once (e.g. Transcribe's 15 s no-audio or idle-timeout close).
+        retried = true;
+        try {
+          session = await openSession();
+        } catch (retryErr) {
+          options.onError?.(retryErr instanceof Error ? retryErr : new Error(String(retryErr)));
+          return;
+        }
       }
     } finally {
       throttler.dispose();
@@ -229,7 +256,7 @@ export async function startTranscribeStream(
       throttler.dispose();
       notifyChunk?.();
       abortController.abort();
-      await consumerPromise;
+      await supervisor;
       client.destroy();
     },
   };

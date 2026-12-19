@@ -1,28 +1,22 @@
-
-import { Routes, Route } from "react-router-dom";
-
-import HostPage from "./pages/HostPage";
+import { Route, Routes } from "react-router-dom";
+import { DevTestPage } from "./dev";
+import DebugPanel from "./dev/DebugPanel";
 import GuestPage from "./pages/GuestPage";
+import HostPage from "./pages/HostPage";
 import ScreenPage from "./pages/ScreenPage";
 
-function App() {
+const showDebug = new URLSearchParams(window.location.search).get("debug") === "1";
+
+export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<HostPage />} />
-
-      <Route
-        path="/join/:code"
-        element={<GuestPage />}
-      />
-
-      <Route
-        path="/screen/:code"
-        element={<ScreenPage />}
-      />
-    </Routes>
+    <>
+      {showDebug && <DebugPanel />}
+      <Routes>
+        <Route path="/" element={<HostPage />} />
+        <Route path="/join/:code" element={<GuestPage />} />
+        <Route path="/screen/:code" element={<ScreenPage />} />
+        <Route path="/dev" element={<DevTestPage />} />
+      </Routes>
+    </>
   );
 }
-
-export default App;
-
-
