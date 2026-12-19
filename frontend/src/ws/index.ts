@@ -4,3 +4,5 @@ export type {
   MithaasWsClientOptions,
   WsStatus,
 } from "./wsClient";
+export { useRoomSocket } from "./useRoomSocket";
+export type { RoomSocket, UseRoomSocketOptions } from "./useRoomSocket";
