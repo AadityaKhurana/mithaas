@@ -39,7 +39,7 @@ it("ignores stale partials and keeps their final replacement", () => {
   expect(updateTranscript([final], partial)).toEqual([final]);
 });
 
-it("tiles four active speakers by ID and keeps typed replies in the regular feed", () => {
+it("tiles three or more active speakers by ID and keeps typed replies in the regular feed", () => {
   const [a, b, c, d] = ["a", "b", "c", "d"].map((id, i) => ({
     ...speech(id, id, 10 + i, 30), isPartial: true, receivedAt: 200,
   }));
@@ -48,10 +48,11 @@ it("tiles four active speakers by ID and keeps typed replies in the regular feed
   const prior = speech("prior", "a", 1, 5);
   const feed = [prior, a, b, earlierD, c, d, reply];
 
-  expect(getLiveSpeakerGrid([a, b, c, reply], 201)).toBeUndefined();
+  expect(getLiveSpeakerGrid([a, b, reply], 201)).toBeUndefined();
+  expect(getLiveSpeakerGrid([a, b, c, reply], 201)?.tiles).toHaveLength(3);
   const grid = getLiveSpeakerGrid(feed, 201);
   expect(grid?.tiles.map(({ turns }) => turns)).toEqual([[a], [b], [earlierD, d], [c]]);
   expect(grid?.history).toEqual([prior, reply]);
-  expect(getLiveSpeakerGrid(updateTranscript(feed, { ...d, isPartial: false }), 201)).toBeUndefined();
+  expect(getLiveSpeakerGrid(updateTranscript([a, b, c, reply], { ...c, isPartial: false }), 201)).toBeUndefined();
   expect(getLiveSpeakerGrid(feed, 5200)).toBeUndefined();
 });

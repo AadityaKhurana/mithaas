@@ -56,7 +56,7 @@ export function getLiveSpeakerGrid(turns: TranscriptTurn[], now: number) {
     const expiresAt = turn.receivedAt + SPEAKER_TIMEOUT_MS;
     return expiresAt > now ? [{ speaker, current: turn, turns: [] as TranscriptTurn[], expiresAt }] : [];
   });
-  if (active.length < 4) return;
+  if (active.length < 3) return;
 
   const startMs = Math.min(...active.map((tile) => tile.current.startMs));
   const tiles = new Map(active.map((tile) => [tile.speaker, tile]));
