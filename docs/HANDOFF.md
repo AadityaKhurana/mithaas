@@ -10,8 +10,8 @@ Based on the TODOs in the code. Tick items off in PRs.
 - [x] Add `reply`, host-authorized `setMode` and `closeRoom`, and stream-driven room deletion.
 - [x] The `metric` handler emits CloudWatch Embedded Metric Format in the `Mithaas` namespace.
 - [ ] No caption text in logs
-- [ ] Align the frontend and backend response fields for `POST /rooms`.
-- [ ] Pass the private `hostToken` in the host's WebSocket join and reconnect messages.
+- [x] Read `code` and `joinUrl` from `POST /rooms`.
+- [x] Keep the private `hostToken` in the host client and resend it on WebSocket reconnect.
 - [ ] Resolve the AWS account's Transcribe subscription error and verify a live microphone stream.
 
 ## Person A — frontend audio (`feat/frontend-setup`)
