@@ -15,6 +15,7 @@ import { Code, Function, Runtime } from "aws-cdk-lib/aws-lambda";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { Bucket } from "aws-cdk-lib/aws-s3";
 import type { Construct } from "constructs";
+import { MithaasDashboard } from "./mithaas-dashboard";
 
 export class MithaasStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -151,6 +152,8 @@ export class MithaasStack extends Stack {
       identityPoolId: identityPool.ref,
       roles: { unauthenticated: guestRole.roleArn },
     });
+
+    new MithaasDashboard(this, "MithaasDashboard");
 
     new CfnOutput(this, "HttpUrl", { value: http.apiEndpoint });
     new CfnOutput(this, "WebSocketUrl", { value: stage.url });

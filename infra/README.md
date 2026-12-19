@@ -1,16 +1,14 @@
 # Infrastructure
 
-The TypeScript CDK app provisions two CloudFormation stacks in the deployment region. `MithaasAssets` creates the private versioned S3 bucket for backend packages. `MithaasBackend` creates the public demo APIs, the five Lambdas, three DynamoDB tables, and a Cognito identity pool for guest transcription. The deployment uses Mumbai (`ap-south-1`).
+The TypeScript CDK app provisions two CloudFormation stacks in the deployment region. `MithaasAssets` creates the private versioned S3 bucket for backend packages. `MithaasBackend` defines the public demo APIs, five Lambdas, three DynamoDB tables, a Cognito identity pool for guest transcription, and the CloudWatch dashboard. The deployment uses Mumbai (`ap-south-1`). The dashboard reads metrics from the planned `metric` handler.
 
 ## Build and synthesize
 
 ```sh
-npm --prefix backend ci
-npm --prefix backend run typecheck
-npm --prefix backend run build
-npm --prefix infra ci
-npm --prefix infra run typecheck
-npm --prefix infra run synth -- MithaasAssets MithaasBackend
+npm ci
+npm run typecheck --workspace @mithaas/backend
+npm run build
+npm run synth
 ```
 
 Deploy the synthesized `MithaasAssets` template first. Zip the five handler files from `backend/dist/` at the archive root. Upload the zip to the `ArtifactBucket` stack output using a content-hash key. Deploy the synthesized `MithaasBackend` template with `CAPABILITY_IAM` and set `ArtifactBucket`, `BundleKey`, and `BundleVersion` from that upload. For backend updates, upload a fresh bundle and update the stack with the new key and S3 version ID. This setup uses CloudFormation directly and requires no CDK bootstrap stack.

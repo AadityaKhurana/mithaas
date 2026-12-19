@@ -7,13 +7,12 @@ The first Person C milestone covers creating a room, connecting, joining, relayi
 Use Node.js 22 or later. The Lambda bundles target `nodejs22.x`.
 
 ```sh
-cd backend
 npm ci
-npm run typecheck
-npm run build
+npm run typecheck --workspace @mithaas/backend
+npm run build --workspace @mithaas/backend
 ```
 
-Each bundle in `dist/` includes the AWS SDK modules it uses. Package each function with its bundle at the zip root and set its handler to the corresponding filename followed by `.handler`.
+Each bundle in `backend/dist/` includes the AWS SDK modules it uses. Package each function with its bundle at the zip root and set its handler to the corresponding filename followed by `.handler`.
 
 ## CDK integration
 

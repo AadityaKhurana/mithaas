@@ -1,18 +1,63 @@
 # Mithaas
 
-Mithaas gives deaf and hard-of-hearing guests a shared live caption feed at a dinner table. Guests scan a QR code, choose a display name, and can speak or type a reply. The shared screen labels captions and replies by speaker.
+Live, named captions so deaf and hard-of-hearing guests can follow a festive dinner. Built for AWS Winter Hacks (17–20 Dec 2026).
 
-## Where to contribute
+## The problem
+At a busy table, conversation moves fast and lip-reading or a single transcript can't tell you *who* said *what*. Mithaas puts a shared caption feed on a screen, labelled by speaker, and lets guests type replies.
 
-| Folder | Owners | Work |
-| --- | --- | --- |
-| [frontend/](frontend/) | Persons A and B | React app, microphone and Transcribe streaming, WebSocket client, and the host, guest, and screen pages |
-| [backend/](backend/) | Person C | TypeScript Lambda handlers for room management and real-time text relay |
-| [infra/](infra/) | Person D with Person C | AWS CDK stack and deployment setup |
-| [shared/](shared/) | Frontend and backend contributors | Shared TypeScript message contract |
+## How it works
+1. The host creates a room and a QR code appears on the shared screen.
+2. Guests scan it, pick a display name, and their phone streams microphone audio straight to **Amazon Transcribe** using temporary Cognito credentials.
+3. Each phone sends its named captions over an **API Gateway WebSocket**; Lambda relays them to every connection in the room.
+4. The shared screen shows who said what. Guests can also type replies.
+5. The host can switch between *open* and *push-to-talk* modes, and closes the room when done.
 
-Create a branch from `main`, add your work in the appropriate folder, and open a pull request. Coordinate changes to [shared/types.ts](shared/types.ts) with both the frontend and backend before merging.
+## AWS services
+| Service | Use |
+| --- | --- |
+| Amazon Transcribe Streaming | Speech-to-text from each phone |
+| Amazon Cognito Identity Pool | Temporary, scoped credentials for the browser |
+| API Gateway WebSocket + HTTP | Real-time caption relay; room creation |
+| AWS Lambda | WebSocket and HTTP handlers |
+| Amazon DynamoDB (with TTL) | Rooms, connections, recent turns |
+| Amazon CloudWatch | Latency and accuracy metrics dashboard |
+| AWS Amplify Hosting | Frontend hosting |
+| AWS CDK | Infrastructure as code |
+| AWS IAM | Least-privilege roles |
 
-## Data flow
+## Repo layout
+```
+frontend/   React + Vite + TypeScript (host, guest, screen pages)
+backend/    Lambda handlers (src/)
+infra/      AWS CDK app (MithaasStack, MithaasDashboard)
+shared/     types.ts — WebSocket message contract
+docs/       setup, test plan, consent, demo script
+amplify.yml Amplify Hosting build spec
+```
 
-Guest browsers stream microphone audio directly to Amazon Transcribe using temporary Cognito credentials. The WebSocket API relays captions and typed replies through Lambda. DynamoDB holds room state, connections, and recent final turns. The design keeps audio out of storage and clears room text when the host closes the room.
+## Docs
+- [Setup](docs/SETUP.md)
+- [Test plan](docs/TEST-PLAN.md)
+- [Consent script](docs/CONSENT.md)
+- [Demo script](docs/DEMO-SCRIPT.md)
+
+## Development
+```
+npm ci
+npm run build
+npm run synth
+```
+Coordinate changes to [shared/types.ts](shared/types.ts) with the frontend and backend owners.
+
+## Test results
+See the [test plan](docs/TEST-PLAN.md) for targets and method.
+
+| Mode | Median caption delay | Wrong-speaker taps | Duplicates | Could you tell who spoke? | Could you reply in time? |
+| --- | --- | --- | --- | --- | --- |
+| Open | | | | | |
+| Push-to-talk | | | | | |
+
+## Privacy
+- **No audio is stored.** Audio goes from the phone to Transcribe only.
+- **No caption text in logs.** Backend logs never contain what was said.
+- Final captions expire after six hours through DynamoDB TTL. Immediate cleanup on room closure is planned.

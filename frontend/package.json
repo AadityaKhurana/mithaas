@@ -1,0 +1,10 @@
+{
+  "name": "@mithaas/frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node -e \"const fs=require('fs');if(!fs.existsSync('src')){console.log('frontend/src not present yet (owned by Persons A and B, see feat/frontend-setup); skipping build');process.exit(0)}console.error('Replace this stub package.json with the real frontend one');process.exit(1)\"",
+    "lint": "echo 'frontend lint skipped until frontend/src exists'"
+  }
+}
