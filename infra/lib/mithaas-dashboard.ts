@@ -1,8 +1,7 @@
 import { Duration } from "aws-cdk-lib";
 import * as cw from "aws-cdk-lib/aws-cloudwatch";
 import { Construct } from "constructs";
-
-export const METRIC_NAMESPACE = "Mithaas";
+import { METRIC_NAMESPACE } from "../../shared/types";
 
 /** CloudWatch dashboard reading custom metrics published by the backend `metric` action. */
 export class MithaasDashboard extends Construct {

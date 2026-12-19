@@ -8,7 +8,7 @@ Based on the TODOs in the code. Tick items off in PRs.
 - [x] HTTP `POST /rooms` and WebSocket `$connect`, `$disconnect`, `join`, and `caption`.
 - [x] Node.js 22 build and real stack outputs for the deployed backend.
 - [ ] Add `reply`, `setMode`, and `closeRoom` with immediate room deletion.
-- [ ] `metric` handler publishes to CloudWatch namespace `Mithaas` (`cloudwatch:PutMetricData`); names from `shared/types.ts`
+- [x] The `metric` handler emits CloudWatch Embedded Metric Format in the `Mithaas` namespace.
 - [ ] No caption text in logs
 - [ ] Align the frontend and backend response fields for `POST /rooms`.
 - [ ] Resolve the AWS account's Transcribe subscription error and verify a live microphone stream.

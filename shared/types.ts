@@ -6,6 +6,8 @@
 export type RoomMode = "open" | "push-to-talk";
 export type ConnectionRole = "guest" | "screen" | "host";
 
+export const METRIC_NAMESPACE = "Mithaas";
+
 export type MetricName =
   | "CaptionDelayMs"
   | "PartialDelayMs"

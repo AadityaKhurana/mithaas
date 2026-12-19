@@ -68,6 +68,7 @@ export class MithaasStack extends Stack {
     const disconnect = lambda("disconnect", lookupEnv);
     const join = lambda("join", relayEnv);
     const caption = lambda("caption", relayEnv);
+    const metric = lambda("metric", { ...roomEnv, ...lookupEnv });
 
     const http = new HttpApi(this, "Http", {
       createDefaultStage: false,
@@ -96,6 +97,7 @@ export class MithaasStack extends Stack {
     });
     webSocket.addRoute("join", { integration: new WebSocketLambdaIntegration("JoinIntegration", join) });
     webSocket.addRoute("caption", { integration: new WebSocketLambdaIntegration("CaptionIntegration", caption) });
+    webSocket.addRoute("metric", { integration: new WebSocketLambdaIntegration("MetricIntegration", metric) });
     const stage = new WebSocketStage(this, "WebSocketStage", {
       webSocketApi: webSocket,
       stageName: "live",
@@ -126,6 +128,12 @@ export class MithaasStack extends Stack {
       }));
     }
     connections.grant(join, "dynamodb:UpdateItem");
+    rooms.grant(metric, "dynamodb:GetItem");
+    connections.grant(metric, "dynamodb:GetItem");
+    metric.addToRolePolicy(new PolicyStatement({
+      actions: ["dynamodb:Query"],
+      resources: [`${connections.tableArn}/index/${connectionIndex}`],
+    }));
     turns.grant(join, "dynamodb:Query");
     turns.grant(caption, "dynamodb:PutItem");
 
