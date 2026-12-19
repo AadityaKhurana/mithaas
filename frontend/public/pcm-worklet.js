@@ -1,6 +1,6 @@
 /**
  * AudioWorkletProcessor that downsamples mono microphone input to 16 kHz
- * signed 16-bit little-endian PCM in ~100 ms chunks (1600 samples = 3200 bytes)
+ * signed 16-bit little-endian PCM in ~50 ms chunks (800 samples = 1600 bytes)
  * and posts each chunk with its RMS energy. No audio is stored.
  *
  * Uses weighted box-filter averaging across render quantum boundaries so
@@ -9,7 +9,7 @@
  */
 
 const TARGET_SAMPLE_RATE = 16000;
-const CHUNK_SAMPLES = 1600; // 100 ms at 16 kHz
+const CHUNK_SAMPLES = 800; // 50 ms at 16 kHz
 
 class PcmWorkletProcessor extends AudioWorkletProcessor {
   constructor() {

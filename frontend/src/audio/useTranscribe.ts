@@ -8,9 +8,6 @@ import {
   type TranscribeStreamHandle,
 } from "./transcribeClient";
 
-/** 100 ms of 16 kHz 16-bit mono silence. Keeps Transcribe warm (it closes after ~15 s of no audio). */
-const SILENCE_CHUNK = new Uint8Array(3200);
-
 export interface UseTranscribeOptions {
   /** Room mode from the server. "open": toggle(); "push-to-talk": pressStart()/pressEnd(). */
   mode: RoomMode;
@@ -87,7 +84,7 @@ export function useTranscribe(options: UseTranscribeOptions): TranscribeControll
           }
           const send = modeRef.current === "open" || heldRef.current;
           setRms(send ? level : 0);
-          streamRef.current?.pushAudio(send ? pcm : SILENCE_CHUNK, send ? level : 0);
+          streamRef.current?.pushAudio(send ? pcm : pcm.fill(0), send ? level : 0);
         },
       });
       if (sessionRef.current !== session) {
@@ -101,7 +98,7 @@ export function useTranscribe(options: UseTranscribeOptions): TranscribeControll
         setError("Transcribe is not configured (VITE_IDENTITY_POOL_ID / VITE_REGION missing).");
         return;
       }
-      const stream = await startTranscribeStream({
+      streamRef.current = startTranscribeStream({
         onCaption: (caption) => onCaptionRef.current(caption),
         onError: (err) => setError(`Transcribe error: ${err.message}`),
         onClose: () => {
@@ -110,11 +107,6 @@ export function useTranscribe(options: UseTranscribeOptions): TranscribeControll
           }
         },
       });
-      if (sessionRef.current !== session) {
-        await stream.stop();
-        return;
-      }
-      streamRef.current = stream;
     } catch (err) {
       if (sessionRef.current === session) {
         await stop();

@@ -193,22 +193,17 @@ export default function DevTestPage() {
       setMicActive(true);
 
       if (config.mode.transcribe === "real") {
-        const transcribe = await startTranscribeStream({
+        transcribeRef.current = startTranscribeStream({
           onCaption: (caption) => {
             wsRef.current?.sendCaption(caption);
           },
           onError: (err) => setError(`Transcribe error: ${err.message}`),
           onClose: () => {
             if (audioSessionRef.current === sessionId) {
-              setMicActive(false);
+              void stopAudioPipeline();
             }
           },
         });
-        if (audioSessionRef.current !== sessionId) {
-          await transcribe.stop();
-          return;
-        }
-        transcribeRef.current = transcribe;
       }
     } catch (err) {
       if (audioSessionRef.current === sessionId) {

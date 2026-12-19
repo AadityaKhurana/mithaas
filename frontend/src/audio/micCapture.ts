@@ -1,7 +1,7 @@
 import { config } from "../config";
 
 export interface PcmChunkEvent {
-  /** Signed 16-bit little-endian PCM at 16 kHz (~100 ms = 3200 bytes). */
+  /** Signed 16-bit little-endian PCM at 16 kHz (~50 ms = 1600 bytes). */
   pcm: Uint8Array;
   /** Root-mean-square energy of the chunk in [0, 1]. */
   rms: number;
@@ -23,7 +23,7 @@ interface WorkletMessage {
 }
 
 /**
- * Starts capturing microphone audio as 16 kHz, 16-bit LE PCM (~100 ms chunks).
+ * Starts capturing microphone audio as 16 kHz, 16-bit LE PCM (~50 ms chunks).
  * MUST only be called directly from a user interaction (tap/click).
  * Creates and resumes AudioContext BEFORE awaiting getUserMedia so iOS Safari
  * keeps the user-gesture activation active.
@@ -38,7 +38,7 @@ export async function startMicCapture(
 
   // Create and resume AudioContext synchronously inside the user tap
   // before awaiting getUserMedia (required for reliable iOS Safari playback/capture).
-  const audioContext = new AudioContext({ sampleRate: 16000 });
+  const audioContext = new AudioContext();
   const resumePromise =
     audioContext.state === "suspended" ? audioContext.resume() : Promise.resolve();
 
@@ -73,9 +73,12 @@ export async function startMicCapture(
   const source = audioContext.createMediaStreamSource(stream);
   const workletNode = new AudioWorkletNode(audioContext, "pcm-worklet-processor", {
     numberOfInputs: 1,
-    numberOfOutputs: 0,
+    numberOfOutputs: 1,
+    outputChannelCount: [1],
     channelCount: 1,
   });
+  const mutedOutput = audioContext.createGain();
+  mutedOutput.gain.value = 0;
 
   let stopped = false;
 
@@ -91,6 +94,9 @@ export async function startMicCapture(
   };
 
   source.connect(workletNode);
+  // Keep the graph pulled by the renderer without playing the microphone.
+  workletNode.connect(mutedOutput);
+  mutedOutput.connect(audioContext.destination);
 
   return {
     sampleRate: audioContext.sampleRate,
@@ -103,6 +109,7 @@ export async function startMicCapture(
       workletNode.port.onmessage = null;
       source.disconnect();
       workletNode.disconnect();
+      mutedOutput.disconnect();
       stream.getTracks().forEach((track) => track.stop());
       await audioContext.close().catch(() => {});
     },

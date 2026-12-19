@@ -45,14 +45,14 @@ function runWorklet(inputRate: number) {
 
 describe("pcm-worklet.js downsampling", () => {
   it.each([16000, 44100, 48000])(
-    "produces 1600-sample (3200 B) Int16 LE chunks at %i Hz",
+    "produces 800-sample (1600 B) Int16 LE chunks at %i Hz",
     (rate) => {
       const { proc, chunks } = runWorklet(rate);
-      expect(chunks.length).toBeGreaterThanOrEqual(9);
-      expect(chunks.length).toBeLessThanOrEqual(10);
+      expect(chunks.length).toBeGreaterThanOrEqual(19);
+      expect(chunks.length).toBeLessThanOrEqual(20);
 
       for (const ch of chunks) {
-        expect(ch.pcm.byteLength).toBe(3200);
+        expect(ch.pcm.byteLength).toBe(1600);
         expect(ch.rms).toBeGreaterThan(0.3);
         expect(ch.rms).toBeLessThan(0.4);
       }

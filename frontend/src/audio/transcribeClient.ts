@@ -12,7 +12,7 @@ export type { CaptionPayload };
 export interface TranscribeStreamOptions {
   region?: string;
   identityPoolId?: string;
-  /** Minimum interval between partial caption emissions (default: 250ms ≈ 4/s). */
+  /** Minimum interval between partial caption emissions (default: 125 ms). */
   partialIntervalMs?: number;
   onCaption: (caption: CaptionPayload) => void;
   onError?: (error: Error) => void;
@@ -24,7 +24,7 @@ export interface TranscribeStreamHandle {
   stop: () => Promise<void>;
 }
 
-const MAX_BUFFERED_CHUNKS = 50; // ~5 seconds cap in memory if network stalls
+const MAX_BUFFERED_CHUNKS = 24; // ~1.2 seconds of PCM if credentials or transport stall
 
 function resolveAwsCredentials(region: string, identityPoolId?: string) {
   const poolId = identityPoolId ?? config.identityPoolId;
@@ -106,12 +106,12 @@ export function emitMockCaptions(options: MockTranscribeOptions): () => void {
 /**
  * Streams 16 kHz, 16-bit LE PCM audio chunks directly to Amazon Transcribe
  * (en-IN, partial-results stabilization high) when config.mode.transcribe is "real".
- * Emits throttled partial captions (~4/s) and immediate finals.
+ * Emits throttled partial captions and immediate finals.
  * Never logs caption text and never stores audio.
  */
-export async function startTranscribeStream(
+export function startTranscribeStream(
   options: TranscribeStreamOptions
-): Promise<TranscribeStreamHandle> {
+): TranscribeStreamHandle {
   if (config.mode.transcribe !== "real" && !options.identityPoolId) {
     throw new Error(
       "Transcribe is running in mock mode (no credentials configured). Use emitMockCaptions() on the dev page or configure VITE_IDENTITY_POOL_ID and VITE_REGION."
@@ -126,23 +126,28 @@ export async function startTranscribeStream(
   const credentials = resolveAwsCredentials(region, options.identityPoolId);
   const client = new TranscribeStreamingClient({ region, credentials });
   const throttler = new CaptionThrottler({
-    partialIntervalMs: options.partialIntervalMs ?? 250,
+    partialIntervalMs: options.partialIntervalMs ?? 125,
     onEmit: options.onCaption,
   });
 
   const queue: Uint8Array[] = [];
   let closed = false;
   let latestRms = 0;
+  let generation = 0;
   let notifyChunk: (() => void) | null = null;
   const abortController = new AbortController();
 
-  async function* audioStream(): AsyncGenerator<AudioStream> {
-    while (!closed || queue.length > 0) {
+  function wakeAudioStream() {
+    notifyChunk?.();
+  }
+
+  async function* audioStream(session: number): AsyncGenerator<AudioStream> {
+    while (!closed && session === generation) {
       if (queue.length === 0) {
         await new Promise<void>((resolve) => {
           notifyChunk = resolve;
         });
-        notifyChunk = null;
+        if (session === generation) notifyChunk = null;
         continue;
       }
       const chunk = queue.shift();
@@ -154,6 +159,8 @@ export async function startTranscribeStream(
 
   /** Opens one Transcribe session. Resolves to a promise that settles when the session ends. */
   async function openSession(): Promise<{ done: Promise<Error | null> }> {
+    const session = ++generation;
+    wakeAudioStream();
     // Transcribe StartTime/EndTime are seconds since THIS stream began.
     const streamStartMs = Date.now();
     const response = await client.send(
@@ -163,7 +170,7 @@ export async function startTranscribeStream(
         MediaSampleRateHertz: 16000,
         EnablePartialResultsStabilization: true,
         PartialResultsStability: "high",
-        AudioStream: audioStream(),
+        AudioStream: audioStream(session),
       }),
       { abortSignal: abortController.signal }
     );
@@ -206,12 +213,12 @@ export async function startTranscribeStream(
     return { done };
   }
 
-  // A failure to open the first session (bad credentials, no network) throws to the caller.
-  let session = await openSession();
-
+  // Return the audio input immediately. The browser transport may consume audio
+  // before client.send resolves, so capture must be able to enqueue it meanwhile.
   const supervisor = (async () => {
-    let retried = false;
     try {
+      let session = await openSession();
+      let retried = false;
       for (;;) {
         const error = await session.done;
         if (closed || !error) {
@@ -223,15 +230,16 @@ export async function startTranscribeStream(
         }
         // Reconnect once (e.g. Transcribe's 15 s no-audio or idle-timeout close).
         retried = true;
-        try {
-          session = await openSession();
-        } catch (retryErr) {
-          options.onError?.(retryErr instanceof Error ? retryErr : new Error(String(retryErr)));
-          return;
-        }
+        session = await openSession();
       }
+    } catch (error) {
+      if (!closed) options.onError?.(error instanceof Error ? error : new Error(String(error)));
     } finally {
+      closed = true;
+      queue.length = 0;
+      wakeAudioStream();
       throttler.dispose();
+      client.destroy();
       options.onClose?.();
     }
   })();
@@ -246,7 +254,7 @@ export async function startTranscribeStream(
         queue.shift(); // drop oldest chunk to bound memory under backpressure
       }
       queue.push(pcm);
-      notifyChunk?.();
+      wakeAudioStream();
     },
     async stop() {
       if (closed) {
@@ -254,10 +262,9 @@ export async function startTranscribeStream(
       }
       closed = true;
       throttler.dispose();
-      notifyChunk?.();
+      wakeAudioStream();
       abortController.abort();
       await supervisor;
-      client.destroy();
     },
   };
 }
