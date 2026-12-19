@@ -469,11 +469,24 @@ input:disabled, select:disabled { background: #f1e9de; }
 .mic-symbol::after { position: absolute; left: 50%; bottom: -7px; height: 4px; border-left: 1.5px solid currentColor; content: ""; }
 .guest-feed { max-height: 460px; margin-top: 12px; overflow: auto; overflow-anchor: none; }
 .guest-feed:focus-visible { outline-offset: -3px; }
-.guest-transcript { container-type: inline-size; }
+.transcript-display {
+  --transcript-column-min: 9rem;
+  --transcript-gap: 8px;
+  --speaker-tile-min: 7.5rem;
+  position: relative;
+}
+.transcript-column-measure {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: min(100%, var(--transcript-column-min));
+  block-size: 0;
+  visibility: hidden;
+}
+.guest-feed, .conversation-panel { column-gap: var(--transcript-gap); scrollbar-gutter: stable; }
 .speaker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(7.5rem, 22%, 11rem)), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--speaker-tile-min)), 1fr));
+  gap: var(--transcript-gap);
   max-height: min(460px, 55vh);
   margin-top: 12px;
   overflow: auto;
@@ -491,17 +504,13 @@ input:disabled, select:disabled { background: #f1e9de; }
 }
 .speaker-tile h3 { margin-bottom: 6px; font-size: .9rem; }
 .speaker-tile-captions { display: grid; align-content: start; gap: 8px; height: 6.5rem; overflow: auto; overscroll-behavior-y: contain; }
-.speaker-tile-captions p { font-size: .875rem; line-height: 1.45; }
+.speaker-tile-captions p { font-size: var(--caption-size, .875rem); line-height: 1.45; }
 .speaker-tile-captions p[data-partial="true"] { color: var(--muted); }
 
-.transcript-rows, .transcript-row, .transcript-column { display: grid; gap: 8px; }
-.transcript-row { align-items: start; grid-template-columns: minmax(0, 1fr); }
-.transcript-row[data-overlap="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.transcript-rows, .transcript-row, .transcript-column { display: grid; gap: var(--transcript-gap); }
+.transcript-row { align-items: start; }
 .transcript-column { min-width: 0; }
 .guest-feed .transcript-row[data-overlap="true"] .caption-card { padding-inline: 9px; }
-@container (min-width: 32rem) {
-  .guest-feed .transcript-row[data-many-speakers="true"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 
 /* Shared captions */
 .caption-card {
@@ -571,17 +580,27 @@ input:disabled, select:disabled { background: #f1e9de; }
 .size-toggle[aria-pressed="true"] { color: #3d2229; background: #efc9a7; }
 .size-toggle[aria-pressed="true"]:hover { color: #fff2e3; }
 
-.conversation-panel {
+.screen-transcript .transcript-display {
   --caption-size: clamp(1.75rem, 3.25vw, 2.85rem);
+  --transcript-column-min: calc(var(--caption-size) * 7);
+  --speaker-tile-min: calc(var(--caption-size) * 5);
+  --conversation-padding: clamp(11px, 2.5vw, 23px);
+}
+
+.screen-transcript .transcript-display[data-large-text="true"] { --caption-size: clamp(2.2rem, 4.5vw, 3.9rem); }
+.screen-transcript .speaker-grid { margin-inline: var(--conversation-padding); }
+.screen-transcript .speaker-tile-captions { height: min(29vh, calc(var(--caption-size) * 5)); }
+.screen-transcript .speaker-grid + .conversation-panel { min-height: 0; max-height: min(200px, 26dvh); }
+
+.conversation-panel {
   min-height: 290px;
   max-height: 63vh;
   max-height: 63dvh;
-  padding: clamp(11px, 2.5vw, 23px);
+  padding: var(--conversation-padding);
   overflow-y: auto;
   scrollbar-color: #906e66 #2e2425;
 }
 
-.conversation-panel[data-large-text="true"] { --caption-size: clamp(2.2rem, 4.5vw, 3.9rem); }
 .conversation-panel:focus-visible { outline-offset: -4px; }
 
 .conversation-panel .transcript-rows { gap: 15px; }
@@ -590,10 +609,6 @@ input:disabled, select:disabled { background: #f1e9de; }
 .conversation-panel .caption-card-header strong { font-size: .95rem; }
 .conversation-panel .caption-card p { font-size: var(--caption-size); line-height: 1.22; }
 .conversation-panel .caption-badge { color: #f5d4b3; background: #583d3f; }
-
-@media (min-width: 940px) {
-  .conversation-panel .transcript-row[data-many-speakers="true"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 
 .wrong-speaker-button {
   min-height: 44px;

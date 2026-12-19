@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
-import TranscriptRows from "../components/TranscriptRows";
+import ResponsiveTranscript from "../components/ResponsiveTranscript";
 import { toTranscriptTurn, updateTranscript, type TranscriptTurn } from "../components/transcript";
 import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 
@@ -24,17 +24,6 @@ function ScreenPage() {
   const [largeText, setLargeText] = useState(false);
 
   const wsClient = useRef<MithaasWsClient | null>(null);
-
-  // Auto-scroll state and feed reference.
-  const feedRef = useRef<HTMLDivElement>(null);
-  const [autoScroll, setAutoScroll] = useState(true);
-
-  // Automatically scroll when new turns arrive.
-  useEffect(() => {
-    if (autoScroll && feedRef.current) {
-      feedRef.current.scrollTop = feedRef.current.scrollHeight;
-    }
-  }, [turns, autoScroll]);
 
   // Connect the screen to the room.
   useEffect(() => {
@@ -81,23 +70,9 @@ function ScreenPage() {
     };
   }, [normalizedCode, isValidRoomCode]);
 
-  // Pause auto-scroll when the user scrolls upwards.
-  function handleFeedScroll() {
-    const feed = feedRef.current;
-
-    if (!feed) return;
-
-    const isAtBottom =
-      feed.scrollHeight - feed.scrollTop - feed.clientHeight < 30;
-
-    setAutoScroll(isAtBottom);
-  }
-
   function addTurn(turn: TranscriptTurn) {
-    setTurns((previous) => {
-      const next = updateTranscript(previous, turn);
-      return next === previous ? previous : next.slice(-10);
-    });
+    const receivedTurn = { ...turn, receivedAt: performance.now() };
+    setTurns((previous) => updateTranscript(previous, receivedTurn));
   }
 
   function handleWrongSpeaker(segmentId: string) {
@@ -162,28 +137,23 @@ function ScreenPage() {
                       <span aria-hidden="true">Aa</span> Large text
                     </button>
                   </div>
-                  <div
-                    className="conversation-panel"
-                    data-large-text={largeText}
-                    ref={feedRef}
-                    onScroll={handleFeedScroll}
-                    tabIndex={0}
-                    role="log"
-                    aria-labelledby="transcript-heading"
-                    aria-relevant="additions"
-                  >
-                    {turns.length === 0 ? (
+                  <ResponsiveTranscript
+                    turns={turns}
+                    feedClassName="conversation-panel"
+                    labelledBy="transcript-heading"
+                    largeText={largeText}
+                    pauseOnScroll
+                    historyLimit={10}
+                    onReport={handleWrongSpeaker}
+                    reported={reportedTurns}
+                    empty={
                       <div className="screen-empty">
                         <div className="empty-captions-icon" aria-hidden="true"><i /><i /><i /></div>
                         <h3>Waiting for conversation</h3>
                         <p>Live captions and typed replies will appear here as guests participate.</p>
                       </div>
-                    ) : <TranscriptRows turns={turns} onReport={handleWrongSpeaker} reported={reportedTurns} />}
-                  </div>
-                  {!autoScroll && <div className="transcript-footer">
-                    <span>Live scrolling paused</span>
-                    <button className="secondary-button" onClick={() => setAutoScroll(true)}>Jump to latest <span aria-hidden="true">↓</span></button>
-                  </div>}
+                    }
+                  />
                 </section>
               </>
             )}
