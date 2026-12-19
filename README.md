@@ -60,4 +60,4 @@ See the [test plan](docs/TEST-PLAN.md) for targets and method.
 ## Privacy
 - **No audio is stored.** Audio goes from the phone to Transcribe only.
 - **No caption text in logs.** Backend logs never contain what was said.
-- Final captions expire after six hours through DynamoDB TTL. Immediate cleanup on room closure is planned.
+- Closing a room deletes its saved captions, typed replies, and connection records. DynamoDB TTL expires records after six hours if the host leaves a room open.

@@ -4,7 +4,7 @@
 
 Setup: shared screen on a laptop/projector, three phones, the CloudWatch dashboard and the architecture diagram open in other tabs. Rehearse so the shot never cuts.
 
-The full demo below requires live Transcribe, typed replies, mode switching, room closure, and metric publishing. Use the [current consent script](CONSENT.md) for tests of the deployed caption relay.
+The full demo below requires live Transcribe and a host frontend that forwards the private room credential when joining. Use the [consent script](CONSENT.md) before testing.
 
 1. **Host creates the room** — on the host page, create a room; the QR code appears on the shared screen.
 2. **Three guests scan the QR** — three phones scan, each enters a name; names appear on screen as they join.
