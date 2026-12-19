@@ -16,7 +16,7 @@ export default function SpeakerTile({ speaker, turns, columnCapacity, renderRepo
 
   return (
     <section className="speaker-tile">
-      <h3>{speaker}</h3>
+      <h3 title={speaker}>{speaker}</h3>
       <div className="speaker-tile-captions" ref={captions} tabIndex={0} role="region" aria-label={`Live captions for ${speaker}`}>
         {turns.map((turn) => (
           <div key={turn.id}>

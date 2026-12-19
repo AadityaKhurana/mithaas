@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import SpeakerTile from "./SpeakerTile";
 import TranscriptRows from "./TranscriptRows";
-import { getLiveSpeakerGrid, type TranscriptTurn } from "./transcript";
+import type { TranscriptTurn } from "./transcript";
+import { useSpeakerGrid } from "./useSpeakerGrid";
 
 type ResponsiveTranscriptProps = {
   turns: TranscriptTurn[];
@@ -20,15 +21,11 @@ export default function ResponsiveTranscript({
 }: ResponsiveTranscriptProps) {
   const feedRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
+  const revealRef = useRef<HTMLDivElement>(null);
   const [columnCapacity, setColumnCapacity] = useState(1);
-  const [clock, refreshSpeakerActivity] = useState(0);
   const [autoScroll, setAutoScroll] = useState(true);
-  const liveGrid = useMemo(
-    () => getLiveSpeakerGrid(turns, performance.now(), columnCapacity),
-    [turns, columnCapacity, clock],
-  );
-  const history = liveGrid?.history ?? turns;
-  const gridExpiry = liveGrid?.expiresAt;
+  const { grid, isOpen } = useSpeakerGrid(turns, columnCapacity);
+  const history = isOpen && grid ? grid.history : turns;
 
   useLayoutEffect(() => {
     const feed = feedRef.current;
@@ -51,14 +48,12 @@ export default function ResponsiveTranscript({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (gridExpiry === undefined) return;
-    const timeout = window.setTimeout(
-      () => refreshSpeakerActivity((value) => value + 1),
-      Math.ceil(gridExpiry - performance.now()),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [gridExpiry]);
+  useLayoutEffect(() => {
+    const reveal = revealRef.current;
+    if (!reveal) return;
+    if (!isOpen && reveal.contains(document.activeElement)) feedRef.current?.focus({ preventScroll: true });
+    reveal.inert = !isOpen;
+  }, [isOpen]);
 
   useLayoutEffect(() => {
     const feed = feedRef.current;
@@ -83,13 +78,19 @@ export default function ResponsiveTranscript({
   return (
     <div className="transcript-display" data-large-text={largeText}>
       <span className="transcript-column-measure" ref={measureRef} aria-hidden="true" />
-      {liveGrid && (
-        <div className="speaker-grid" role="group" aria-label="Live speakers">
-          {liveGrid.tiles.map(({ speaker, current, turns }) => (
-            <SpeakerTile key={speaker} speaker={current.speaker} turns={turns} columnCapacity={columnCapacity} renderReport={renderReport} />
-          ))}
+      <div className="speaker-grid-reveal" ref={revealRef} data-open={isOpen}>
+        <div className="speaker-grid-reveal-content">
+          {grid && (
+            <div className="speaker-grid" role="group" aria-label="Live speakers">
+              {grid.tiles.map((tile, index) => tile ? (
+                <SpeakerTile key={`speaker-${tile.id}`} speaker={tile.speaker} turns={tile.turns} columnCapacity={columnCapacity} renderReport={renderReport} />
+              ) : (
+                <div key={`slot-${index}`} aria-hidden="true" />
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </div>
       <div
         className={feedClassName}
         ref={feedRef}

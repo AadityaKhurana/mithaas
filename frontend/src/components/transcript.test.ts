@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { getLiveSpeakerGrid, groupTranscript, toTranscriptTurn, updateTranscript, type TranscriptTurn } from "./transcript";
+import { getSpeakerActivity, getSpeakerGrid, groupTranscript, toTranscriptTurn, updateSpeakerGridSession, updateTranscript, type TranscriptTurn } from "./transcript";
 
 const speech = (id: string, speakerId: string, startMs: number, endMs?: number): TranscriptTurn => ({
   id, speaker: "Asha", speakerId, type: "spoken", text: id, startMs, endMs,
@@ -39,7 +39,7 @@ it("ignores stale partials and keeps their final replacement", () => {
   expect(updateTranscript([final], partial)).toEqual([final]);
 });
 
-it("tiles active speakers when they exceed the column capacity and preserves typed replies", () => {
+it("keeps speaker positions and captions through pauses while typed replies stay in the feed", () => {
   const [a, b, c, d] = ["a", "b", "c", "d"].map((id, i) => ({
     ...speech(id, id, 10 + i, 30), isPartial: true, receivedAt: 200,
   }));
@@ -48,14 +48,30 @@ it("tiles active speakers when they exceed the column capacity and preserves typ
   const prior = speech("prior", "a", 1, 5);
   const feed = [prior, a, b, earlierD, c, d, reply];
 
-  expect(getLiveSpeakerGrid([a, b, reply], 201, 2)).toBeUndefined();
-  expect(getLiveSpeakerGrid([a, b, reply], 201, 1)?.tiles).toHaveLength(2);
-  expect(getLiveSpeakerGrid([a, b, c, reply], 201, 2)?.tiles).toHaveLength(3);
-  expect(getLiveSpeakerGrid([a, b, c, reply], 201, 3)).toBeUndefined();
-  expect(getLiveSpeakerGrid(feed, 201, 4)).toBeUndefined();
-  const grid = getLiveSpeakerGrid(feed, 201, 3);
-  expect(grid?.tiles.map(({ turns }) => turns)).toEqual([[a], [b], [earlierD, d], [c]]);
-  expect(grid?.history).toEqual([prior, reply]);
-  expect(getLiveSpeakerGrid(updateTranscript([a, b, c, reply], { ...c, isPartial: false }), 201, 2)).toBeUndefined();
-  expect(getLiveSpeakerGrid(feed, 5200, 1)).toBeUndefined();
+  const activity = getSpeakerActivity(feed, 201);
+  expect(activity.active).toEqual(["a", "b", "d", "c"]);
+  expect(activity.nextChangeAt).toBe(5200);
+  const session = updateSpeakerGridSession(undefined, activity);
+  const grid = getSpeakerGrid(feed, session);
+  expect(grid.tiles.map((tile) => tile?.turns)).toEqual([[a], [b], [earlierD, d], [c]]);
+  expect(grid.history).toEqual([prior, reply]);
+
+  const finalA = { ...a, isPartial: false, receivedAt: 600 };
+  const paused = updateTranscript(feed, finalA);
+  const duringPause = getSpeakerActivity(paused, 1000);
+  expect(duringPause.active).toEqual(["b", "d", "c"]);
+  expect(updateSpeakerGridSession(session, duringPause)).toBe(session);
+  expect(getSpeakerGrid(paused, session).tiles[0]?.turns).toEqual([finalA]);
+
+  const resumedA = { ...a, id: "a-next", startMs: 32, endMs: 36, receivedAt: 1200 };
+  const resumed = updateTranscript(paused, resumedA);
+  expect(updateSpeakerGridSession(session, getSpeakerActivity(resumed, 1201))).toBe(session);
+  expect(getSpeakerGrid(resumed, session).tiles[0]?.turns).toEqual([finalA, resumedA]);
+
+  const afterPause = updateSpeakerGridSession(session, getSpeakerActivity(paused, 2400));
+  expect(afterPause.speakers).toEqual([null, "b", "d", "c"]);
+  expect(getSpeakerGrid(paused, afterPause).history).toEqual([prior, finalA, reply]);
+  const newcomer = { ...speech("e", "e", 34, 39), isPartial: true, receivedAt: 2450 };
+  expect(updateSpeakerGridSession(afterPause, getSpeakerActivity([...paused, newcomer], 2451)).speakers).toEqual(["e", "b", "d", "c"]);
+  expect(getSpeakerActivity(feed, 5200).active).toEqual([]);
 });

@@ -44,35 +44,77 @@ export function updateTranscript(turns: TranscriptTurn[], turn: TranscriptTurn):
 }
 
 const SPEAKER_TIMEOUT_MS = 5000;
+const SPEAKER_TILE_HOLD_MS = 1800;
 
-export function getLiveSpeakerGrid(turns: TranscriptTurn[], now: number, columnCapacity: number) {
+export function getSpeakerActivity(turns: TranscriptTurn[], now: number) {
   const latestBySpeaker = new Map<string, TranscriptTurn>();
   for (const turn of turns) {
     if (turn.type === "spoken") latestBySpeaker.set(turn.speakerId ?? turn.speaker, turn);
   }
 
-  const active = [...latestBySpeaker].flatMap(([speaker, turn]) => {
-    if (!turn.isPartial || turn.receivedAt === undefined) return [];
-    const expiresAt = turn.receivedAt + SPEAKER_TIMEOUT_MS;
-    return expiresAt > now ? [{ speaker, current: turn, turns: [] as TranscriptTurn[], expiresAt }] : [];
-  });
-  if (active.length <= columnCapacity) return;
+  const active: string[] = [];
+  const retained = new Set<string>();
+  let nextChangeAt = Infinity;
+  for (const [speaker, turn] of latestBySpeaker) {
+    if (turn.receivedAt === undefined) continue;
+    const speakingUntil = turn.receivedAt + (turn.isPartial ? SPEAKER_TIMEOUT_MS : 0);
+    if (turn.isPartial && speakingUntil > now) {
+      active.push(speaker);
+      nextChangeAt = Math.min(nextChangeAt, speakingUntil);
+    }
+    if (speakingUntil + SPEAKER_TILE_HOLD_MS > now) {
+      retained.add(speaker);
+      nextChangeAt = Math.min(nextChangeAt, speakingUntil + SPEAKER_TILE_HOLD_MS);
+    }
+  }
+  return { active, retained, latestBySpeaker, nextChangeAt };
+}
 
-  const startMs = Math.min(...active.map((tile) => tile.current.startMs));
-  const tiles = new Map(active.map((tile) => [tile.speaker, tile]));
+export type SpeakerGridSession = { speakers: (string | null)[]; startMs: number };
+
+export function updateSpeakerGridSession(
+  session: SpeakerGridSession | undefined,
+  { active, retained, latestBySpeaker }: ReturnType<typeof getSpeakerActivity>,
+): SpeakerGridSession {
+  const speakers = session?.speakers.map((speaker) => speaker && retained.has(speaker) ? speaker : null) ?? [];
+  const knownSpeakers = new Set(speakers);
+  for (const speaker of active) {
+    if (knownSpeakers.has(speaker)) continue;
+    const vacant = speakers.indexOf(null);
+    if (vacant < 0) speakers.push(speaker);
+    else speakers[vacant] = speaker;
+  }
+  while (speakers.at(-1) === null) speakers.pop();
+  const startMs = Math.min(session?.startMs ?? Infinity, ...active.map((speaker) => latestBySpeaker.get(speaker)?.startMs ?? Infinity));
+  if (session && startMs === session.startMs && speakers.length === session.speakers.length
+      && speakers.every((speaker, index) => speaker === session.speakers[index])) {
+    return session;
+  }
+
+  return { speakers, startMs };
+}
+
+export function getSpeakerGrid(turns: TranscriptTurn[], { speakers, startMs }: SpeakerGridSession) {
+  const tiles = new Map<string, TranscriptTurn[]>();
+  for (const speaker of speakers) {
+    if (speaker !== null) tiles.set(speaker, []);
+  }
   const history: TranscriptTurn[] = [];
   for (const turn of turns) {
     const tile = turn.type === "spoken" && turn.startMs >= startMs
       ? tiles.get(turn.speakerId ?? turn.speaker)
       : undefined;
-    if (tile) tile.turns.push(turn);
+    if (tile) tile.push(turn);
     else history.push(turn);
   }
 
   return {
-    tiles: active,
+    tiles: speakers.map((id) => {
+      const turns = id === null ? undefined : tiles.get(id);
+      const latest = turns?.at(-1);
+      return id !== null && turns && latest ? { id, speaker: latest.speaker, turns } : null;
+    }),
     history,
-    expiresAt: Math.min(...active.map((tile) => tile.expiresAt)),
   };
 }
 
