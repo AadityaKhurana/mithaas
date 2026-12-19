@@ -1,9 +1,9 @@
-
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
 import CaptionCard from "../components/CaptionCard";
+import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 
 import { MithaasWsClient } from "../ws/wsClient";
 import type { ServerMessage } from "../../../shared/types.ts";
@@ -29,9 +29,8 @@ function ScreenPage() {
   const [reportedTurns, setReportedTurns] = useState<string[]>([]);
   const [roomClosed, setRoomClosed] = useState(false);
 
-  const [connectionStatus, setConnectionStatus] = useState<
-    "connected" | "disconnected" | "error"
-  >("disconnected");
+  const [connectionStatus, setConnectionStatus] = useState<RoomConnection>("disconnected");
+  const [largeText, setLargeText] = useState(false);
 
   const wsClient = useRef<MithaasWsClient | null>(null);
 
@@ -56,6 +55,10 @@ function ScreenPage() {
       code: normalizedCode,
 
       onMessage: (message: ServerMessage) => {
+        if (message.type === "mode" || (message.type === "presence" && message.joined === "Dinner Screen")) {
+          setConnectionStatus("open");
+        }
+
         if (message.type === "caption") {
           handleCaption({
             segmentId: message.segmentId,
@@ -78,16 +81,7 @@ function ScreenPage() {
         }
       },
 
-      onStatusChange: (status) => {
-        if (status === "open") {
-          setConnectionStatus("connected");
-        } else if (status === "connecting" || status === "reconnecting") {
-          setConnectionStatus("disconnected");
-        } else {
-          setConnectionStatus("disconnected");
-        }
-      },
-
+      onStatusChange: (status) => setConnectionStatus(status === "open" ? "connecting" : status),
       onError: () => {
         setConnectionStatus("error");
       },
@@ -210,103 +204,85 @@ function ScreenPage() {
   return (
     <div className="screen-page">
       <Navbar />
-
-      {!isValidRoomCode ? (
-        <div className="screen-header">
-          <h2 className="room-label">Invalid Room Code</h2>
-        </div>
-      ) : (
-        <>
-          <div className="screen-header">
-            <h2 className="room-label">
-              Room: {normalizedCode}
-            </h2>
-          </div>
-
-          <div className="connection-status">
-            <span className="status-dot" />
-            Connection status: {connectionStatus}
-          </div>
-
-          {roomClosed && (
-            <div className="host-error">
-              This room has been closed.
+      <main className="screen-container page-shell">
+        {!isValidRoomCode ? (
+          <section className="surface state-card">
+            <h1>Invalid room code</h1>
+            <p>Open the shared-screen link from the host dashboard.</p>
+          </section>
+        ) : (
+          <>
+            <div className="page-heading screen-heading">
+              <div>
+                <p className="section-label">Shared screen · <span className="room-code-inline">{normalizedCode}</span></p>
+                <h1>Live captions</h1>
+              </div>
+              <RoomStatus status={connectionStatus} closed={roomClosed} />
             </div>
-          )}
-
-          {/* Demo controls */}
-          {config.isDev && !roomClosed && <div className="test-controls">
-            <h3>Test Controls</h3>
-
-            <button
-              className="primary-button"
-              onClick={addPartialCaption}
-            >
-              Add Partial Caption
-            </button>
-
-            <button
-              className="primary-button"
-              onClick={addFinalCaption}
-            >
-              Finalize Caption
-            </button>
-
-            <button
-              className="secondary-button"
-              onClick={() =>
-                handleTypedReply("Ravi", "Yes, here you go!")
-              }
-            >
-              Add Typed Reply
-            </button>
-          </div>}
-
-          <h3>Conversation</h3>
-
-          <div
-            className="conversation-panel"
-            ref={feedRef}
-            onScroll={handleFeedScroll}
-          >
-            {turns.length === 0 ? (
-              <p>Waiting for captions...</p>
+            {roomClosed ? (
+              <section className="surface state-card">
+                <h2>This room has been closed.</h2>
+                <p>The conversation has ended.</p>
+              </section>
             ) : (
-              turns.map((turn) => (
-                <div key={turn.segmentId}>
-                  <CaptionCard
-                    speaker={turn.speaker}
-                    colour={turn.colour}
-                    text={turn.text}
-                    type={turn.type}
-                    isPartial={turn.isPartial}
-                  />
+              <>
+                {config.isDev && <details className="test-controls">
+                  <summary>Caption demo controls</summary>
+                  <div className="test-actions">
+                    <button className="secondary-button" onClick={addPartialCaption}>Add partial caption</button>
+                    <button className="secondary-button" onClick={addFinalCaption}>Finalize caption</button>
+                    <button className="secondary-button" onClick={() => handleTypedReply("Ravi", "Yes, here you go!")}>Add typed reply</button>
+                  </div>
+                </details>}
 
-                  {turn.type === "spoken" && !turn.isPartial && (
-                    <button
-                      className="wrong-speaker-button"
-                      onClick={() =>
-                        handleWrongSpeaker(turn.segmentId)
-                      }
-                      disabled={reportedTurns.includes(turn.segmentId)}
-                    >
-                      {reportedTurns.includes(turn.segmentId)
-                        ? "Reported"
-                        : "Wrong speaker?"}
+                <section className="screen-transcript" aria-labelledby="transcript-heading">
+                  <div className="transcript-toolbar">
+                    <h2 id="transcript-heading">Conversation</h2>
+                    <button className="secondary-button size-toggle" aria-pressed={largeText} onClick={() => setLargeText((value) => !value)}>
+                      <span aria-hidden="true">Aa</span> Large text
                     </button>
-                  )}
-                </div>
-              ))
+                  </div>
+                  <div
+                    className="conversation-panel"
+                    data-large-text={largeText}
+                    ref={feedRef}
+                    onScroll={handleFeedScroll}
+                    tabIndex={0}
+                    role="log"
+                    aria-labelledby="transcript-heading"
+                    aria-relevant="additions"
+                  >
+                    {turns.length === 0 ? (
+                      <div className="screen-empty">
+                        <div className="empty-captions-icon" aria-hidden="true"><i /><i /><i /></div>
+                        <h3>Waiting for conversation</h3>
+                        <p>Live captions and typed replies will appear here as guests participate.</p>
+                      </div>
+                    ) : turns.map((turn) => (
+                      <div className="screen-turn" key={turn.segmentId}>
+                        <CaptionCard speaker={turn.speaker} colour={turn.type === "spoken" ? turn.colour : undefined} text={turn.text} type={turn.type} isPartial={turn.isPartial} />
+                        {turn.type === "spoken" && !turn.isPartial && (
+                          <button
+                            className="wrong-speaker-button"
+                            onClick={() => handleWrongSpeaker(turn.segmentId)}
+                            disabled={reportedTurns.includes(turn.segmentId)}
+                          >
+                            {reportedTurns.includes(turn.segmentId) ? "Reported" : "Wrong speaker?"}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {!autoScroll && <div className="transcript-footer">
+                    <span>Live scrolling paused</span>
+                    <button className="secondary-button" onClick={() => setAutoScroll(true)}>Jump to latest <span aria-hidden="true">↓</span></button>
+                  </div>}
+                </section>
+              </>
             )}
-          </div>
-
-          <p className="scroll-status">
-            {autoScroll
-              ? "Live scrolling enabled"
-              : "Auto-scroll paused. Scroll to the bottom to resume."}
-          </p>
-        </>
-      )}
+          </>
+        )}
+      </main>
     </div>
   );
 }

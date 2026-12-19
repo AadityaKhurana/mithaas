@@ -21,16 +21,18 @@ function ChatInput({ onSend, disabled = false }: ChatInputProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form className="reply-form" onSubmit={handleSubmit}>
       <input
         type="text"
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         placeholder="Type a reply..."
+        aria-label="Typed reply"
+        maxLength={4000}
         disabled={disabled}
       />
 
-      <button type="submit" disabled={disabled || !message.trim()}>
+      <button className="primary-button" type="submit" disabled={disabled || !message.trim()}>
         Send
       </button>
     </form>

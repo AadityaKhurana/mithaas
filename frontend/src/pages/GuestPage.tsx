@@ -6,6 +6,7 @@ import Navbar from "../components/Navbar";
 import MicButton from "../components/MicButton";
 import ChatInput from "../components/ChatInput";
 import CaptionCard from "../components/CaptionCard";
+import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 import { useTranscribe } from "../audio";
 
 import { MithaasWsClient } from "../ws/wsClient";
@@ -16,6 +17,8 @@ type FeedItem = {
   speaker: string;
   text: string;
   type: "spoken" | "typed";
+  colour?: string;
+  isPartial?: boolean;
 };
 
 function GuestPage() {
@@ -35,13 +38,10 @@ function GuestPage() {
     "open" | "push-to-talk"
   >("open");
 
-  const [connectionStatus, setConnectionStatus] = useState<
-    "connected" | "disconnected" | "error"
-  >("disconnected");
+  const [connectionStatus, setConnectionStatus] = useState<RoomConnection>("disconnected");
 
   const [roomClosed, setRoomClosed] = useState(false);
   const [error, setError] = useState("");
-  const [joinedCount, setJoinedCount] = useState<string | null>(null);
   const mic = useTranscribe({
     mode: micMode,
     onCaption: (caption) => wsClient.current?.sendCaption(caption),
@@ -71,9 +71,12 @@ function GuestPage() {
           speaker: message.speaker,
           text: message.text,
           type: "spoken",
+          colour: message.colour,
+          isPartial: message.isPartial,
         };
 
         if (existingIndex !== -1) {
+          if (!previousFeed[existingIndex].isPartial && message.isPartial) return previousFeed;
           const updatedFeed = [...previousFeed];
           updatedFeed[existingIndex] = newItem;
           return updatedFeed;
@@ -97,10 +100,11 @@ function GuestPage() {
 
     if (message.type === "mode") {
       setMicMode(message.mode);
+      setConnectionStatus("open");
     }
 
-    if (message.type === "presence") {
-      if (message.joined) setJoinedCount(message.joined);
+    if (message.type === "presence" && message.joined === trimmedName) {
+      setConnectionStatus("open");
     }
 
     if (message.type === "roomClosed") {
@@ -119,11 +123,7 @@ function GuestPage() {
     wsClient.current = new MithaasWsClient({
       code: normalizedCode,
       onMessage: handleServerMessage,
-      onStatusChange: (status) => {
-        setConnectionStatus(
-          status === "open" ? "connected" : "disconnected"
-        );
-      },
+      onStatusChange: (status) => setConnectionStatus(status === "open" ? "connecting" : status),
       onError: () => {
         setConnectionStatus("error");
       },
@@ -146,161 +146,93 @@ function GuestPage() {
     setError("");
   }
 
+  const isSpeaking = micMode === "push-to-talk" ? mic.talking : mic.active;
+  const micMessage = mic.error && /subscriptionrequired|needs a subscription|not subscribed/i.test(mic.error)
+    ? "Microphone captions are temporarily unavailable. You can still type a reply."
+    : mic.error;
+  const canParticipate = connectionStatus === "open" && !roomClosed;
+
   return (
     <div className="guest-page">
       <Navbar />
-
-      {!isValidRoomCode ? (
-        <div className="guest-container">
-          <div className="guest-card">
-            <h2>Invalid Room Code</h2>
-            <p>Please check the room link and try again.</p>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="guest-room-info">
-            Room Code: <strong>{normalizedCode}</strong>
-          </div>
-
-          {!joined ? (
-            <div className="guest-container">
-              <div className="guest-card">
-                <h2>Welcome to Mithaas!</h2>
-
-                <p className="guest-subtitle">
-                  Every voice belongs at the table.
-                </p>
-
-                <p>Enter your name to join the conversation.</p>
-
-                <input
-                  className="guest-name-input"
-                  type="text"
-                  placeholder="Your name"
-                  value={name}
-                  maxLength={30}
-                  onChange={(e) => setName(e.target.value)}
-                />
-
-                <div className="consent-section">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={consent}
-                      onChange={(e) =>
-                        setConsent(e.target.checked)
-                      }
+      <main className="guest-container page-shell">
+        {!isValidRoomCode ? (
+          <section className="surface state-card guest-join">
+            <h1>Invalid room code</h1>
+            <p>Ask your host for a fresh invite link or scan their QR code again.</p>
+          </section>
+        ) : !joined ? (
+          <section className="surface guest-join">
+            <p className="section-label">Room <span className="room-code-inline">{normalizedCode}</span></p>
+            <h1>Join the conversation.</h1>
+            <p className="guest-intro">Enter the name your table should see beside your captions and replies.</p>
+            <form className="join-form" onSubmit={(event) => { event.preventDefault(); handleJoinRoom(); }}>
+              <label className="field-label" htmlFor="guest-name">Display name</label>
+              <input id="guest-name" placeholder="Your name" autoComplete="nickname" value={name} maxLength={30} onChange={(event) => setName(event.target.value)} />
+              <label className="consent-section">
+                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+                <span>I agree to have my speech transcribed and shown in this room.</span>
+              </label>
+              <p className="field-note">Audio isn’t saved. Saved conversation text is deleted when the host closes the room.</p>
+              {error && <p className="notice notice-error" role="alert">{error}</p>}
+              <button className="primary-button join-button" type="submit" disabled={!isValidName || !consent}>Join room <span aria-hidden="true">↗</span></button>
+            </form>
+          </section>
+        ) : (
+          <>
+            <div className="page-heading">
+              <div>
+                <p className="section-label">Room <span className="room-code-inline">{normalizedCode}</span></p>
+                <h1>Conversation</h1>
+                <p className="guest-display-name">Joined as <strong>{name}</strong></p>
+              </div>
+              <RoomStatus status={connectionStatus} closed={roomClosed} />
+            </div>
+            {roomClosed ? (
+              <section className="surface state-card">
+                <h2>This room has been closed.</h2>
+                <p>The conversation has ended.</p>
+              </section>
+            ) : (
+              <div className="guest-workspace">
+                <div className="guest-actions">
+                  <section className="surface guest-card">
+                    <h2>Type a reply</h2>
+                    <ChatInput onSend={sendReply} disabled={!canParticipate} />
+                    {error && <p className="notice notice-error" role="alert">{error}</p>}
+                  </section>
+                  <section className="surface guest-card">
+                    <div className="microphone-heading">
+                      <div>
+                        <h2>Microphone</h2>
+                        <p className="field-note">{micMode === "push-to-talk" ? "Hold the button while you speak." : "Tap to start or stop live captions."}</p>
+                      </div>
+                      {isSpeaking && <span className="mic-live" role="status">Listening</span>}
+                    </div>
+                    <MicButton
+                      mode={micMode}
+                      isRecording={isSpeaking}
+                      disabled={!canParticipate}
+                      onToggle={() => void mic.toggle()}
+                      onPressStart={() => void mic.pressStart()}
+                      onPressEnd={mic.pressEnd}
                     />
-                    I consent to my speech being transcribed and displayed.
-                  </label>
+                    {micMessage && <p role="alert" className="notice notice-error">{micMessage}</p>}
+                  </section>
                 </div>
-
-                <p className="privacy-note">
-                  Audio is not saved. Conversation text is deleted
-                  when the room closes.
-                </p>
-
-                {error && <p className="host-error">{error}</p>}
-
-                <button
-                  className="primary-button join-button"
-                  onClick={handleJoinRoom}
-                  disabled={!isValidName || !consent}
-                >
-                  Join Room
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="guest-container">
-              <div className="guest-welcome">
-                <h2>Welcome, {name}!</h2>
-                <p>
-                  You have joined room {normalizedCode}.
-                </p>
-              </div>
-
-              <div className="connection-status">
-                <span className="status-dot" />
-                Connection status: {connectionStatus}
-                {joinedCount !== null && (
-                  <span> · Joined: {joinedCount}</span>
-                )}
-              </div>
-
-              {error && <div className="host-error">{error}</div>}
-
-              {roomClosed ? (
-                <div className="guest-card">
-                  <h3>This room has been closed.</h3>
-                  <p>The conversation has ended.</p>
-                </div>
-              ) : (
-                <>
-                  <div className="guest-card microphone-section">
-                    <h3>Microphone</h3>
-
-                    <label className="mode-selector">
-                      Microphone Mode:
-                      <select value={micMode} disabled>
-                        <option value="open">Open Mode</option>
-                        <option value="push-to-talk">
-                          Push-to-talk
-                        </option>
-                      </select>
-                    </label>
-
-                    <p className="mic-status">
-                      Microphone status:{" "}
-                      <strong>
-                        {(micMode === "push-to-talk" ? mic.talking : mic.active) ? "Active" : "Inactive"}
-                      </strong>
-                    </p>
-
-                    <div className="mic-button-wrapper">
-                      <MicButton
-                        mode={micMode}
-                        isRecording={micMode === "push-to-talk" ? mic.talking : mic.active}
-                        disabled={connectionStatus !== "connected"}
-                        onToggle={() => void mic.toggle()}
-                        onPressStart={() => void mic.pressStart()}
-                        onPressEnd={mic.pressEnd}
-                      />
-                    </div>
-
-                    {mic.error && <p role="alert" className="host-error">{mic.error}</p>}
+                <section className="surface guest-card guest-transcript" aria-labelledby="guest-feed-title">
+                  <h2 id="guest-feed-title">Conversation feed</h2>
+                  <div className="guest-feed" role="log" aria-labelledby="guest-feed-title" aria-relevant="additions">
+                    {feed.length === 0 ? (
+                      <p className="field-note">Captions and typed replies will appear here.</p>
+                    ) : feed.map(({ id, ...item }) => <CaptionCard key={id} {...item} />)}
                   </div>
-
-                  <div className="guest-card">
-                    <h3>Send a typed reply</h3>
-                    <ChatInput onSend={sendReply} disabled={connectionStatus !== "connected"} />
-                  </div>
-
-                  <div className="guest-card">
-                    <h3>Conversation Feed</h3>
-
-                    <div className="guest-feed">
-                      {feed.length === 0 ? (
-                        <p>Waiting for conversation...</p>
-                      ) : (
-                        feed.map((item) => (
-                          <CaptionCard
-                            key={item.id}
-                            speaker={item.speaker}
-                            text={item.text}
-                            type={item.type}
-                          />
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </>
-      )}
+                </section>
+              </div>
+            )}
+          </>
+        )}
+      </main>
     </div>
   );
 }

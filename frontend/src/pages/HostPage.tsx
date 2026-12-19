@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 
@@ -8,6 +7,7 @@ import type { CreateRoomResponse, RoomMode, ServerMessage } from "../../../share
 
 import Navbar from "../components/Navbar";
 import QRCodeDisplay from "../components/QRCodeDisplay";
+import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 
 async function createRoom(): Promise<CreateRoomResponse> {
   const response = await fetch(`${config.httpUrl}/rooms`, {
@@ -45,9 +45,8 @@ function HostPage() {
   const [roomClosed, setRoomClosed] = useState(false);
   const [hostJoined, setHostJoined] = useState(false);
   const [error, setError] = useState("");
-  const [connectionStatus, setConnectionStatus] = useState<
-    "connected" | "disconnected" | "error"
-  >("disconnected");
+  const [connectionStatus, setConnectionStatus] = useState<RoomConnection>("disconnected");
+  const [copyStatus, setCopyStatus] = useState("");
 
   useEffect(() => {
     return () => {
@@ -69,6 +68,7 @@ function HostPage() {
       setGuestUrl(room.joinUrl);
       setScreenUrl(room.screenUrl);
       setQrCode(qr);
+      setCopyStatus("");
       setMode(room.mode);
       setRoomClosed(false);
       setHostJoined(false);
@@ -91,7 +91,7 @@ function HostPage() {
         },
 
         onStatusChange: (status) => {
-          setConnectionStatus(status === "open" ? "connected" : "disconnected");
+          setConnectionStatus(status);
           if (status !== "open") setHostJoined(false);
         },
 
@@ -130,183 +130,134 @@ function HostPage() {
     setError("");
   }
 
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(guestUrl);
+      setCopyStatus("Invite link copied.");
+    } catch {
+      setCopyStatus("Copy the invite link from the open invite page.");
+    }
+  }
+
+  const startButton = (
+    <button className="primary-button create-room-button" onClick={handleCreateRoom} disabled={loading}>
+      {loading ? "Creating room…" : roomClosed ? "Create another room" : "Create a room"}
+      {!loading && <span aria-hidden="true">↗</span>}
+    </button>
+  );
+
   return (
     <div className="host-page">
-      <Navbar />
+      <Navbar action={!roomCode} />
+      <main className="host-container page-shell">
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
 
-      <main className="host-container">
-
-        {/* Page heading */}
-        <section className="host-heading">
-          <div>
-            <p className="host-eyebrow">YOUR DINNER, CONNECTED</p>
-            <h1>Host Dashboard</h1>
-            <p>
-              Create a room and invite your guests to join
-              the conversation.
-            </p>
-          </div>
-
-          <button
-            className="primary-button create-room-button"
-            onClick={handleCreateRoom}
-            disabled={loading || (!!roomCode && !roomClosed)}
-          >
-            {loading ? "Creating room..." : "+ Create Room"}
-          </button>
-        </section>
-
-        {error && (
-          <div className="host-error">
-            {error}
-          </div>
-        )}
-
-        {/* Empty state */}
-        {!roomCode && !loading && (
-          <section className="host-empty-state">
-            <div className="empty-icon">✦</div>
-            <h2>Your table is waiting.</h2>
-            <p>
-              Create a room to generate a unique code and QR
-              invitation for your guests.
-            </p>
-          </section>
-        )}
-
-        {/* Loading state */}
-        {loading && (
-          <div className="host-loading">
-            Creating your room...
-          </div>
-        )}
-
-        {/* Room details */}
-        {roomCode && (
+        {!roomCode ? (
           <>
-            <section className="host-room-card">
-              <div className="room-card-heading">
-                <div>
-                  <p className="host-eyebrow">YOUR ROOM</p>
-                  <h2>Room Details</h2>
-                </div>
-
-                <span
-                  className={`room-status ${
-                    roomClosed ? "closed" : "active"
-                  }`}
-                >
-                  {roomClosed ? "Closed" : "Active"}
-                </span>
+            <section className="host-hero" aria-labelledby="host-title">
+              <div className="host-intro">
+                <p className="section-label">Live caption rooms</p>
+                <h1 id="host-title">Bring everyone<br className="desktop-break" /> to the <em>table.</em></h1>
+                <p className="hero-description">Host a conversation with live captions and typed replies. Guests can join from their phones with a QR code.</p>
+                {startButton}
               </div>
-
-              <div className="room-details-grid">
-
-                {/* Room information */}
-                <div className="room-information">
-                  <p className="detail-label">ROOM CODE</p>
-                  <div className="room-code-display">
-                    {roomCode}
-                  </div>
-
-                  <div className="room-link-group">
-                    <p className="detail-label">GUEST LINK</p>
-                    <a
-                      href={guestUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {guestUrl}
-                    </a>
-                  </div>
-
-                  <div className="room-link-group">
-                    <p className="detail-label">SCREEN LINK</p>
-                    <a
-                      href={screenUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {screenUrl}
-                    </a>
-                  </div>
+              <div className="signal-art" aria-hidden="true">
+                <div className="signal-orbit orbit-outer" />
+                <div className="signal-orbit orbit-middle" />
+                <div className="signal-orbit orbit-inner" />
+                <div className="signal-orbit orbit-offset" />
+                <div className="signal-wave">
+                  {[19, 39, 66, 100, 53, 31, 17].map((height) => <i key={height} style={{ height: height + "%" }} />)}
                 </div>
-
-                {/* QR code */}
-                <div className="room-qr-section">
-                  <h3>Invite your guests</h3>
-                  <QRCodeDisplay qrCode={qrCode} />
-                </div>
-
+                <span className="signal-point point-one" />
+                <span className="signal-point point-two" />
+                <span className="signal-point point-three" />
               </div>
             </section>
 
-            {/* Room settings */}
-            <section className="host-settings-card">
-              <div>
-                <p className="host-eyebrow">CONFIGURATION</p>
-                <h2>Room Settings</h2>
-                <p className="settings-description">
-                  Choose how guests can use their microphones.
-                </p>
-              </div>
-
-              {!roomClosed ? (
-                <>
-                  <div className="settings-control">
-                    <label htmlFor="room-mode">
-                      Microphone mode
-                    </label>
-
-                    <select
-                      id="room-mode"
-                      value={mode}
-                      disabled={!hostJoined}
-                      onChange={(e) =>
-                        handleModeChange(e.target.value as RoomMode)
-                      }
-                    >
-                      <option value="open">Open Mode</option>
-                      <option value="push-to-talk">
-                        Push-to-talk
-                      </option>
-                    </select>
-                  </div>
-
-                  <div className="current-mode">
-                    <span>Current mode</span>
-                    <strong>
-                      {mode === "open"
-                        ? "Open Mode"
-                        : "Push-to-talk"}
-                    </strong>
-                  </div>
-
-                  <button
-                    className="close-room-button"
-                    onClick={handleCloseRoom}
-                    disabled={!hostJoined}
-                  >
-                    Close Room
-                  </button>
-                </>
-              ) : (
-                <div className="closed-room-message">
-                  <strong>This room has been closed.</strong>
-                  <p>
-                    Create a new room whenever you're ready
-                    to host another conversation.
-                  </p>
+            <section className="hosting-guide" id="getting-started" aria-labelledby="hosting-title">
+              <h2 id="hosting-title">Set up your room</h2>
+              <div className="guide-grid">
+                <div>
+                  <span className="guide-icon" aria-hidden="true">↗</span>
+                  <h3>Invite your guests</h3>
+                  <p>Share the link or let guests scan the room’s QR code.</p>
                 </div>
-              )}
-
-              <div className="connection-status">
-                Connection: {connectionStatus}
+                <div>
+                  <span className="guide-icon" aria-hidden="true">▤</span>
+                  <h3>Open the shared screen</h3>
+                  <p>Put the caption feed on a display the whole table can see.</p>
+                </div>
+                <div>
+                  <span className="guide-icon" aria-hidden="true">◌</span>
+                  <h3>Speak or type</h3>
+                  <p>Guests can follow along and reply from their phones.</p>
+                </div>
               </div>
             </section>
           </>
-        )}
+        ) : (
+          <>
+            <div className="page-heading">
+              <div>
+                <p className="section-label">Host dashboard</p>
+                <h1>Your room</h1>
+              </div>
+              <RoomStatus status={hostJoined ? "open" : connectionStatus === "open" ? "connecting" : connectionStatus} closed={roomClosed} />
+            </div>
 
+            {roomClosed ? (
+              <section className="surface state-card">
+                <h2>This room has been closed.</h2>
+                <p>The conversation has ended. Create another room when you’re ready.</p>
+                {startButton}
+              </section>
+            ) : (
+              <div className="host-workspace">
+                <section className="surface host-invite" aria-labelledby="invite-title">
+                  <div className="invite-details">
+                    <h2 id="invite-title">Invite guests</h2>
+                    <p>Ask guests to scan the QR code or share the invite link.</p>
+                    <div className="room-code-block">
+                      <span className="section-label">Room code</span>
+                      <strong className="room-code-display">{roomCode}</strong>
+                    </div>
+                    <div className="invite-actions">
+                      <button className="primary-button" onClick={() => void copyInvite()}>Copy invite link</button>
+                      <a className="secondary-button" href={guestUrl} target="_blank" rel="noreferrer">Open invite <span aria-hidden="true">↗</span></a>
+                    </div>
+                    <span className="copy-feedback" role="status">{copyStatus}</span>
+                  </div>
+                  <div className="room-qr-section">
+                    <QRCodeDisplay qrCode={qrCode} />
+                  </div>
+                </section>
+
+                <div className="host-sidebar">
+                  <section className="surface host-screen-card">
+                    <h2>Shared screen</h2>
+                    <p>Open the live caption feed on a laptop, TV, or projector.</p>
+                    <a className="secondary-button" href={screenUrl} target="_blank" rel="noreferrer">Open shared screen <span aria-hidden="true">↗</span></a>
+                  </section>
+
+                  <section className="surface host-settings-card">
+                    <h2>Room settings</h2>
+                    <label className="field-label" htmlFor="room-mode">Microphone mode</label>
+                    <select id="room-mode" value={mode} disabled={!hostJoined} onChange={(event) => handleModeChange(event.target.value as RoomMode)}>
+                      <option value="open">Open microphone</option>
+                      <option value="push-to-talk">Push-to-talk</option>
+                    </select>
+                    <p className="field-note">{mode === "open" ? "Guests tap to start and stop their microphone." : "Guests hold their microphone button while speaking."}</p>
+                    <div className="host-close">
+                      <button className="close-room-button" onClick={handleCloseRoom} disabled={!hostJoined}>Close room</button>
+                      <p>Ends the conversation and deletes its saved text.</p>
+                    </div>
+                  </section>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </main>
     </div>
   );

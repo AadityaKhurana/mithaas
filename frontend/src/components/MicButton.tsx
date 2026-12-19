@@ -1,46 +1,50 @@
-
 type MicButtonProps = {
-    mode: "open" | "push-to-talk";
-    isRecording: boolean;
-    disabled?: boolean;
-    onToggle: () => void;
-    onPressStart: () => void;
-    onPressEnd: () => void;
-  };
+  mode: "open" | "push-to-talk";
+  isRecording: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+  onPressStart: () => void;
+  onPressEnd: () => void;
+};
 
-  function MicButton({
-    mode,
-    isRecording,
-    disabled = false,
-    onToggle,
-    onPressStart,
-    onPressEnd,
-  }: MicButtonProps) {
-    return (
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={mode === "open" ? onToggle : undefined}
-        onPointerDown={
-          mode === "push-to-talk" ? onPressStart : undefined
+export default function MicButton({
+  mode, isRecording, disabled = false, onToggle, onPressStart, onPressEnd,
+}: MicButtonProps) {
+  const pushToTalk = mode === "push-to-talk";
+  return (
+    <button
+      type="button"
+      className="mic-button"
+      data-recording={isRecording}
+      disabled={disabled}
+      aria-pressed={pushToTalk ? undefined : isRecording}
+      onClick={pushToTalk ? undefined : onToggle}
+      onPointerDown={pushToTalk ? (event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        onPressStart();
+      } : undefined}
+      onPointerUp={pushToTalk ? onPressEnd : undefined}
+      onPointerCancel={pushToTalk ? onPressEnd : undefined}
+      onLostPointerCapture={pushToTalk ? onPressEnd : undefined}
+      onBlur={pushToTalk ? onPressEnd : undefined}
+      onKeyDown={pushToTalk ? (event) => {
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          if (!event.repeat) onPressStart();
         }
-        onPointerUp={
-          mode === "push-to-talk" ? onPressEnd : undefined
+      } : undefined}
+      onKeyUp={pushToTalk ? (event) => {
+        if (event.key === " " || event.key === "Enter") {
+          event.preventDefault();
+          onPressEnd();
         }
-        onPointerLeave={
-          mode === "push-to-talk" ? onPressEnd : undefined
-        }
-        onPointerCancel={
-          mode === "push-to-talk" ? onPressEnd : undefined
-        }
-      >
-        {isRecording
-          ? "Stop microphone"
-          : mode === "push-to-talk"
-            ? "Hold to speak"
-            : "Start microphone"}
-      </button>
-    );
-  }
-
-  export default MicButton;
+      } : undefined}
+    >
+      <span className="mic-symbol" aria-hidden="true" />
+      {pushToTalk
+        ? (isRecording ? "Release to stop" : "Hold to speak")
+        : (isRecording ? "Stop microphone" : "Start microphone")}
+    </button>
+  );
+}

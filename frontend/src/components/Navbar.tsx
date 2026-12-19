@@ -1,15 +1,16 @@
-function Navbar() {
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+
+export default function Navbar({ action }: { action?: ReactNode }) {
   return (
-    <nav className="navbar">
+    <header className="navbar">
       <div className="navbar-brand">
-        <span className="brand-name">Mithaas</span>
-        <span className="brand-divider">|</span>
-        <span className="brand-tagline">
-          Every voice belongs at the table.
-        </span>
+        <Link className="brand-name" to="/" aria-label="Mithaas home">
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>
+          Mithaas<span className="brand-period">.</span>
+        </Link>
+        {action}
       </div>
-    </nav>
+    </header>
   );
 }
-
-export default Navbar;

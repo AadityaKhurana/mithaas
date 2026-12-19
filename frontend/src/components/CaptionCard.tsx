@@ -1,46 +1,27 @@
+import type { CSSProperties } from "react";
 
 type CaptionCardProps = {
-    speaker: string;
-    colour?: string;
-    text: string;
-    type: "spoken" | "typed";
-    isPartial?: boolean;
-  };
+  speaker: string;
+  colour?: string;
+  text: string;
+  type: "spoken" | "typed";
+  isPartial?: boolean;
+};
 
-  function CaptionCard({
-    speaker,
-    colour = "#333333",
-    text,
-    type,
-    isPartial = false,
-  }: CaptionCardProps) {
-    return (
-      <div
-        className="caption-card"
-        style={{
-          borderLeft: `5px solid ${colour}`,
-          opacity: isPartial ? 0.65 : 1,
-        }}
-      >
-        <div className="caption-card-header">
-          <strong style={{ color: colour }}>{speaker}</strong>
+export default function CaptionCard({ speaker, colour, text, type, isPartial = false }: CaptionCardProps) {
+  const accent = colour && /^#[\da-f]{6}$/i.test(colour)
+    ? { "--speaker-accent": colour } as CSSProperties
+    : undefined;
 
-          {type === "typed" && (
-            <span className="caption-badge typed-badge">
-              Typed reply
-            </span>
-          )}
-
-          {isPartial && (
-            <span className="caption-badge live-badge">
-              Live
-            </span>
-          )}
-        </div>
-
-        <p>{text}</p>
-      </div>
-    );
-  }
-
-  export default CaptionCard;
+  return (
+    <article className="caption-card" data-kind={type} data-partial={isPartial} style={accent}>
+      <header className="caption-card-header">
+        <span className="speaker-dot" aria-hidden="true" />
+        <strong>{speaker}</strong>
+        {type === "typed" && <span className="caption-badge">Typed reply</span>}
+        {isPartial && <span className="caption-badge">In progress</span>}
+      </header>
+      <p>{text}</p>
+    </article>
+  );
+}
