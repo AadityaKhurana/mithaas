@@ -6,11 +6,11 @@ Setup: shared screen on a laptop/projector, three phones, the CloudWatch dashboa
 
 The full demo below requires live Transcribe and a host frontend that forwards the private room credential when joining. Use the [consent script](CONSENT.md) before testing.
 
-1. **Host creates the room** — on the host page, create a room; the QR code appears on the shared screen.
-2. **Three guests scan the QR** — three phones scan, each enters a name; names appear on screen as they join.
+1. **Host creates the room** — create a room on the host page, show its QR code, and open the shared-screen link.
+2. **Three guests scan the QR** — each guest enters a name, accepts transcription consent, and starts their microphone.
 3. **Named captions** — guests speak in turn; partial captions appear and firm into finals on the shared screen, labelled with each speaker's name and colour.
-4. **A guest types a reply** — it appears on the screen under their name.
-5. **Host switches to push-to-talk** — only the tapped speaker's captions appear.
+4. **A guest types a reply** — choose **Speak & send** to play the reply aloud on their phone and show it on the shared screen under their name.
+5. **Host switches to push-to-talk** — a guest holds **Hold to speak** and watches their captions appear.
 6. **Host closes the room** — host closes the room; screen shows the room closed message and text is cleared.
 7. **Finish** — switch to the architecture diagram, then the CloudWatch dashboard showing the measured caption delay.
 
