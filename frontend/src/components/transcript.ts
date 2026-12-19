@@ -10,6 +10,7 @@ export type TranscriptTurn = {
   isPartial?: boolean;
   startMs: number;
   endMs?: number;
+  receivedAt?: number;
 };
 
 export function toTranscriptTurn(message: CaptionBroadcast | TypedBroadcast): TranscriptTurn {
@@ -40,6 +41,39 @@ export function updateTranscript(turns: TranscriptTurn[], turn: TranscriptTurn):
   const updated = [...turns];
   updated[index] = turn;
   return updated.sort((a, b) => a.startMs - b.startMs);
+}
+
+const SPEAKER_TIMEOUT_MS = 5000;
+
+export function getLiveSpeakerGrid(turns: TranscriptTurn[], now: number) {
+  const latestBySpeaker = new Map<string, TranscriptTurn>();
+  for (const turn of turns) {
+    if (turn.type === "spoken") latestBySpeaker.set(turn.speakerId ?? turn.speaker, turn);
+  }
+
+  const active = [...latestBySpeaker].flatMap(([speaker, turn]) => {
+    if (!turn.isPartial || turn.receivedAt === undefined) return [];
+    const expiresAt = turn.receivedAt + SPEAKER_TIMEOUT_MS;
+    return expiresAt > now ? [{ speaker, current: turn, turns: [] as TranscriptTurn[], expiresAt }] : [];
+  });
+  if (active.length < 4) return;
+
+  const startMs = Math.min(...active.map((tile) => tile.current.startMs));
+  const tiles = new Map(active.map((tile) => [tile.speaker, tile]));
+  const history: TranscriptTurn[] = [];
+  for (const turn of turns) {
+    const tile = turn.type === "spoken" && turn.startMs >= startMs
+      ? tiles.get(turn.speakerId ?? turn.speaker)
+      : undefined;
+    if (tile) tile.turns.push(turn);
+    else history.push(turn);
+  }
+
+  return {
+    tiles: active,
+    history,
+    expiresAt: Math.min(...active.map((tile) => tile.expiresAt)),
+  };
 }
 
 /** Group overlapping speech in chronological rows with one column per speaker. */

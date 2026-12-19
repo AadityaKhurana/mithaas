@@ -5,8 +5,9 @@ import { useParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import MicButton from "../components/MicButton";
 import ChatInput from "../components/ChatInput";
+import SpeakerTile from "../components/SpeakerTile";
 import TranscriptRows from "../components/TranscriptRows";
-import { toTranscriptTurn, updateTranscript, type TranscriptTurn } from "../components/transcript";
+import { getLiveSpeakerGrid, toTranscriptTurn, updateTranscript, type TranscriptTurn } from "../components/transcript";
 import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 import { useTranscribe } from "../audio";
 
@@ -25,12 +26,22 @@ function GuestPage() {
   const [consent, setConsent] = useState(false);
   const [joined, setJoined] = useState(false);
   const [feed, setFeed] = useState<TranscriptTurn[]>([]);
+  const [, refreshSpeakerActivity] = useState(0);
   const feedRef = useRef<HTMLDivElement>(null);
+  const liveGrid = getLiveSpeakerGrid(feed, performance.now());
+  const gridExpiry = liveGrid?.expiresAt;
+  const history = liveGrid?.history ?? feed;
+
+  useEffect(() => {
+    if (gridExpiry === undefined) return;
+    const timeout = window.setTimeout(() => refreshSpeakerActivity((value) => value + 1), Math.ceil(gridExpiry - performance.now()));
+    return () => window.clearTimeout(timeout);
+  }, [gridExpiry]);
 
   useLayoutEffect(() => {
     const transcript = feedRef.current;
     if (transcript) transcript.scrollTop = transcript.scrollHeight;
-  }, [feed]);
+  }, [history]);
 
   const [micMode, setMicMode] = useState<
     "open" | "push-to-talk"
@@ -59,7 +70,7 @@ function GuestPage() {
 
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "caption" || message.type === "typed") {
-      const turn = toTranscriptTurn(message);
+      const turn = { ...toTranscriptTurn(message), receivedAt: performance.now() };
       setFeed((previous) => updateTranscript(previous, turn));
     }
 
@@ -187,10 +198,17 @@ function GuestPage() {
                 </div>
                 <section className="surface guest-card guest-transcript" aria-labelledby="guest-feed-title">
                   <h2 id="guest-feed-title">Conversation feed</h2>
+                  {liveGrid && (
+                    <div className="speaker-grid" role="group" aria-label="Live speakers">
+                      {liveGrid.tiles.map(({ speaker, current, turns }) => (
+                        <SpeakerTile key={speaker} speaker={current.speaker} turns={turns} />
+                      ))}
+                    </div>
+                  )}
                   <div className="guest-feed" ref={feedRef} tabIndex={0} role="log" aria-labelledby="guest-feed-title" aria-relevant="additions">
                     {feed.length === 0 ? (
                       <p className="field-note">Captions and typed replies will appear here.</p>
-                    ) : <TranscriptRows turns={feed} />}
+                    ) : <TranscriptRows turns={history} />}
                   </div>
                 </section>
               </div>

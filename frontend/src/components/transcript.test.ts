@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { groupTranscript, toTranscriptTurn, updateTranscript, type TranscriptTurn } from "./transcript";
+import { getLiveSpeakerGrid, groupTranscript, toTranscriptTurn, updateTranscript, type TranscriptTurn } from "./transcript";
 
 const speech = (id: string, speakerId: string, startMs: number, endMs?: number): TranscriptTurn => ({
   id, speaker: "Asha", speakerId, type: "spoken", text: id, startMs, endMs,
@@ -37,4 +37,21 @@ it("ignores stale partials and keeps their final replacement", () => {
   expect(updateTranscript([partial], stale)).toEqual([partial]);
   expect(updateTranscript([partial], final)).toEqual([final]);
   expect(updateTranscript([final], partial)).toEqual([final]);
+});
+
+it("tiles four active speakers by ID and keeps typed replies in the regular feed", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((id, i) => ({
+    ...speech(id, id, 10 + i, 30), isPartial: true, receivedAt: 200,
+  }));
+  const earlierD = { ...speech("earlier-d", "d", 11, 13), isPartial: false };
+  const reply = toTranscriptTurn({ type: "typed", speaker: "Ravi", text: "Yes", serverMs: 14 });
+  const prior = speech("prior", "a", 1, 5);
+  const feed = [prior, a, b, earlierD, c, d, reply];
+
+  expect(getLiveSpeakerGrid([a, b, c, reply], 201)).toBeUndefined();
+  const grid = getLiveSpeakerGrid(feed, 201);
+  expect(grid?.tiles.map(({ turns }) => turns)).toEqual([[a], [b], [earlierD, d], [c]]);
+  expect(grid?.history).toEqual([prior, reply]);
+  expect(getLiveSpeakerGrid(updateTranscript(feed, { ...d, isPartial: false }), 201)).toBeUndefined();
+  expect(getLiveSpeakerGrid(feed, 5200)).toBeUndefined();
 });
