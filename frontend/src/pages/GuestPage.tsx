@@ -1,25 +1,17 @@
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { useParams } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
 import MicButton from "../components/MicButton";
 import ChatInput from "../components/ChatInput";
-import CaptionCard from "../components/CaptionCard";
+import TranscriptRows from "../components/TranscriptRows";
+import { toTranscriptTurn, updateTranscript, type TranscriptTurn } from "../components/transcript";
 import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 import { useTranscribe } from "../audio";
 
 import { MithaasWsClient } from "../ws/wsClient";
 import type { ServerMessage } from "../../../shared/types.ts";
-
-type FeedItem = {
-  id: string;
-  speaker: string;
-  text: string;
-  type: "spoken" | "typed";
-  colour?: string;
-  isPartial?: boolean;
-};
 
 function GuestPage() {
   const { code } = useParams<{ code: string }>();
@@ -32,7 +24,13 @@ function GuestPage() {
   const [name, setName] = useState("");
   const [consent, setConsent] = useState(false);
   const [joined, setJoined] = useState(false);
-  const [feed, setFeed] = useState<FeedItem[]>([]);
+  const [feed, setFeed] = useState<TranscriptTurn[]>([]);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const transcript = feedRef.current;
+    if (transcript) transcript.scrollTop = transcript.scrollHeight;
+  }, [feed]);
 
   const [micMode, setMicMode] = useState<
     "open" | "push-to-talk"
@@ -60,42 +58,9 @@ function GuestPage() {
   }, []);
 
   function handleServerMessage(message: ServerMessage) {
-    if (message.type === "caption") {
-      setFeed((previousFeed) => {
-        const existingIndex = previousFeed.findIndex(
-          (item) => item.id === message.segmentId
-        );
-
-        const newItem: FeedItem = {
-          id: message.segmentId,
-          speaker: message.speaker,
-          text: message.text,
-          type: "spoken",
-          colour: message.colour,
-          isPartial: message.isPartial,
-        };
-
-        if (existingIndex !== -1) {
-          if (!previousFeed[existingIndex].isPartial && message.isPartial) return previousFeed;
-          const updatedFeed = [...previousFeed];
-          updatedFeed[existingIndex] = newItem;
-          return updatedFeed;
-        }
-
-        return [...previousFeed, newItem];
-      });
-    }
-
-    if (message.type === "typed") {
-      const id = `reply:${message.serverMs}:${message.speaker}:${message.text}`;
-      setFeed((previousFeed) => previousFeed.some((item) => item.id === id) ? previousFeed : [
-        ...previousFeed, {
-          id,
-          speaker: message.speaker,
-          text: message.text,
-          type: "typed",
-        },
-      ]);
+    if (message.type === "caption" || message.type === "typed") {
+      const turn = toTranscriptTurn(message);
+      setFeed((previous) => updateTranscript(previous, turn));
     }
 
     if (message.type === "mode") {
@@ -222,10 +187,10 @@ function GuestPage() {
                 </div>
                 <section className="surface guest-card guest-transcript" aria-labelledby="guest-feed-title">
                   <h2 id="guest-feed-title">Conversation feed</h2>
-                  <div className="guest-feed" role="log" aria-labelledby="guest-feed-title" aria-relevant="additions">
+                  <div className="guest-feed" ref={feedRef} tabIndex={0} role="log" aria-labelledby="guest-feed-title" aria-relevant="additions">
                     {feed.length === 0 ? (
                       <p className="field-note">Captions and typed replies will appear here.</p>
-                    ) : feed.map(({ id, ...item }) => <CaptionCard key={id} {...item} />)}
+                    ) : <TranscriptRows turns={feed} />}
                   </div>
                 </section>
               </div>

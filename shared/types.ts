@@ -65,10 +65,12 @@ export type CaptionBroadcast = {
   type: "caption";
   segmentId: string;
   speaker: string;
+  speakerId?: string;
   colour: string;
   isPartial: boolean;
   text: string;
   startMs: number;
+  endMs?: number;
   serverMs: number;
 };
 

@@ -123,8 +123,8 @@ export async function recentTurns(roomId: string): Promise<Array<Caption | Typed
       if (type === "typed") {
         turns.push({ type, speaker, text, serverMs });
       } else {
-        const { segmentId, colour, isPartial, startMs } = turn;
-        turns.push({ type, segmentId, speaker, colour, isPartial, text, startMs, serverMs });
+        const { segmentId, speakerId, colour, isPartial, startMs, endMs } = turn;
+        turns.push({ type, segmentId, speaker, speakerId, colour, isPartial, text, startMs, endMs, serverMs });
       }
     }
     cursor = page.LastEvaluatedKey;

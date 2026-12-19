@@ -2,22 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
 
 import Navbar from "../components/Navbar";
-import CaptionCard from "../components/CaptionCard";
+import TranscriptRows from "../components/TranscriptRows";
+import { toTranscriptTurn, updateTranscript, type TranscriptTurn } from "../components/transcript";
 import RoomStatus, { type RoomConnection } from "../components/RoomStatus";
 
 import { MithaasWsClient } from "../ws/wsClient";
 import type { ServerMessage } from "../../../shared/types.ts";
 import { config } from "../config";
-
-type Turn = {
-  segmentId: string;
-  speaker: string;
-  colour: string;
-  text: string;
-  type: "spoken" | "typed";
-  isPartial: boolean;
-  startMs: number;
-};
 
 function ScreenPage() {
   const { code } = useParams<{ code: string }>();
@@ -25,7 +16,7 @@ function ScreenPage() {
   const normalizedCode = (code ?? "").toUpperCase();
   const isValidRoomCode = /^[A-Z0-9]{6}$/.test(normalizedCode);
 
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<TranscriptTurn[]>([]);
   const [reportedTurns, setReportedTurns] = useState<string[]>([]);
   const [roomClosed, setRoomClosed] = useState(false);
 
@@ -59,19 +50,8 @@ function ScreenPage() {
           setConnectionStatus("open");
         }
 
-        if (message.type === "caption") {
-          handleCaption({
-            segmentId: message.segmentId,
-            speaker: message.speaker,
-            colour: message.colour,
-            text: message.text,
-            isPartial: message.isPartial,
-            startMs: message.startMs,
-          });
-        }
-
-        if (message.type === "typed") {
-          handleTypedReply(message.speaker, message.text, message.serverMs);
+        if (message.type === "caption" || message.type === "typed") {
+          addTurn(toTranscriptTurn(message));
         }
 
         if (message.type === "roomClosed") {
@@ -113,60 +93,10 @@ function ScreenPage() {
     setAutoScroll(isAtBottom);
   }
 
-  // Add or update a spoken caption.
-  function handleCaption(newCaption: Omit<Turn, "type">) {
-    setTurns((previousTurns) => {
-      const existingIndex = previousTurns.findIndex(
-        (turn) => turn.segmentId === newCaption.segmentId
-      );
-
-      if (existingIndex !== -1) {
-        // Never let an old partial overwrite a finalized caption.
-        if (
-          !previousTurns[existingIndex].isPartial &&
-          newCaption.isPartial
-        ) {
-          return previousTurns;
-        }
-
-        const updatedTurns = [...previousTurns];
-
-        updatedTurns[existingIndex] = {
-          ...updatedTurns[existingIndex],
-          ...newCaption,
-        };
-
-        return updatedTurns
-          .sort((a, b) => a.startMs - b.startMs)
-          .slice(-10);
-      }
-
-      const newTurn: Turn = {
-        ...newCaption,
-        type: "spoken",
-      };
-
-      return [...previousTurns, newTurn]
-        .sort((a, b) => a.startMs - b.startMs)
-        .slice(-10);
-    });
-  }
-
-  // Add a typed reply received from the server.
-  function handleTypedReply(speaker: string, text: string, serverMs = Date.now()) {
-    const newTurn: Turn = {
-      segmentId: `reply:${serverMs}:${speaker}:${text}`,
-      speaker,
-      colour: "#333333",
-      text,
-      type: "typed",
-      isPartial: false,
-      startMs: serverMs,
-    };
-
-    setTurns((previousTurns) => {
-      if (previousTurns.some((turn) => turn.segmentId === newTurn.segmentId)) return previousTurns;
-      return [...previousTurns, newTurn].sort((a, b) => a.startMs - b.startMs).slice(-10);
+  function addTurn(turn: TranscriptTurn) {
+    setTurns((previous) => {
+      const next = updateTranscript(previous, turn);
+      return next === previous ? previous : next.slice(-10);
     });
   }
 
@@ -176,29 +106,19 @@ function ScreenPage() {
     setReportedTurns((previous) => [...previous, segmentId]);
   }
 
-  // Demo caption uses a stable ID for partial and final versions.
-  const demoSegmentId = "demo-1";
-
-  function addPartialCaption() {
-    handleCaption({
-      segmentId: demoSegmentId,
+  function addDemoCaption(isPartial: boolean) {
+    const now = Date.now();
+    addTurn(toTranscriptTurn({
+      type: "caption",
+      segmentId: "demo-1",
       speaker: "Asha",
       colour: "#E4572E",
-      text: "Can you pass",
-      isPartial: true,
-      startMs: Date.now(),
-    });
-  }
-
-  function addFinalCaption() {
-    handleCaption({
-      segmentId: demoSegmentId,
-      speaker: "Asha",
-      colour: "#E4572E",
-      text: "Can you pass the salt?",
-      isPartial: false,
-      startMs: Date.now(),
-    });
+      text: isPartial ? "Can you pass" : "Can you pass the salt?",
+      isPartial,
+      startMs: now,
+      endMs: now + 500,
+      serverMs: now,
+    }));
   }
 
   return (
@@ -229,9 +149,9 @@ function ScreenPage() {
                 {config.isDev && <details className="test-controls">
                   <summary>Caption demo controls</summary>
                   <div className="test-actions">
-                    <button className="secondary-button" onClick={addPartialCaption}>Add partial caption</button>
-                    <button className="secondary-button" onClick={addFinalCaption}>Finalize caption</button>
-                    <button className="secondary-button" onClick={() => handleTypedReply("Ravi", "Yes, here you go!")}>Add typed reply</button>
+                    <button className="secondary-button" onClick={() => addDemoCaption(true)}>Add partial caption</button>
+                    <button className="secondary-button" onClick={() => addDemoCaption(false)}>Finalize caption</button>
+                    <button className="secondary-button" onClick={() => addTurn(toTranscriptTurn({ type: "typed", speaker: "Ravi", text: "Yes, here you go!", serverMs: Date.now() }))}>Add typed reply</button>
                   </div>
                 </details>}
 
@@ -258,20 +178,7 @@ function ScreenPage() {
                         <h3>Waiting for conversation</h3>
                         <p>Live captions and typed replies will appear here as guests participate.</p>
                       </div>
-                    ) : turns.map((turn) => (
-                      <div className="screen-turn" key={turn.segmentId}>
-                        <CaptionCard speaker={turn.speaker} colour={turn.type === "spoken" ? turn.colour : undefined} text={turn.text} type={turn.type} isPartial={turn.isPartial} />
-                        {turn.type === "spoken" && !turn.isPartial && (
-                          <button
-                            className="wrong-speaker-button"
-                            onClick={() => handleWrongSpeaker(turn.segmentId)}
-                            disabled={reportedTurns.includes(turn.segmentId)}
-                          >
-                            {reportedTurns.includes(turn.segmentId) ? "Reported" : "Wrong speaker?"}
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                    ) : <TranscriptRows turns={turns} onReport={handleWrongSpeaker} reported={reportedTurns} />}
                   </div>
                   {!autoScroll && <div className="transcript-footer">
                     <span>Live scrolling paused</span>

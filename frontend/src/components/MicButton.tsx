@@ -15,12 +15,14 @@ export default function MicButton({
     <button
       type="button"
       className="mic-button"
+      data-mode={mode}
       data-recording={isRecording}
       disabled={disabled}
       aria-pressed={pushToTalk ? undefined : isRecording}
       onClick={pushToTalk ? undefined : onToggle}
       onPointerDown={pushToTalk ? (event) => {
         if (event.button !== 0) return;
+        event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
         onPressStart();
       } : undefined}
@@ -28,6 +30,7 @@ export default function MicButton({
       onPointerCancel={pushToTalk ? onPressEnd : undefined}
       onLostPointerCapture={pushToTalk ? onPressEnd : undefined}
       onBlur={pushToTalk ? onPressEnd : undefined}
+      onContextMenu={pushToTalk ? (event) => event.preventDefault() : undefined}
       onKeyDown={pushToTalk ? (event) => {
         if (event.key === " " || event.key === "Enter") {
           event.preventDefault();

@@ -1,0 +1,69 @@
+import type { CaptionBroadcast, TypedBroadcast } from "../../../shared/types";
+
+export type TranscriptTurn = {
+  id: string;
+  speaker: string;
+  speakerId?: string;
+  text: string;
+  type: "spoken" | "typed";
+  colour?: string;
+  isPartial?: boolean;
+  startMs: number;
+  endMs?: number;
+};
+
+export function toTranscriptTurn(message: CaptionBroadcast | TypedBroadcast): TranscriptTurn {
+  if (message.type === "typed") {
+    return {
+      id: `reply:${message.serverMs}:${message.speaker}:${message.text}`,
+      type: "typed",
+      speaker: message.speaker,
+      text: message.text,
+      startMs: message.serverMs,
+    };
+  }
+  const { segmentId, speaker, speakerId, text, colour, isPartial, startMs, endMs } = message;
+  return {
+    id: `caption:${speakerId ?? speaker}:${segmentId}`,
+    type: "spoken", speaker, speakerId, text, colour, isPartial, startMs, endMs,
+  };
+}
+
+export function updateTranscript(turns: TranscriptTurn[], turn: TranscriptTurn): TranscriptTurn[] {
+  const index = turns.findIndex((previous) => previous.id === turn.id);
+  if (index < 0) return [...turns, turn].sort((a, b) => a.startMs - b.startMs);
+  const previous = turns[index];
+  if (turn.type === "typed" || (!previous.isPartial && turn.isPartial)) return turns;
+  if (turn.isPartial && previous.endMs !== undefined && (turn.endMs ?? turn.startMs) < previous.endMs) {
+    return turns;
+  }
+  const updated = [...turns];
+  updated[index] = turn;
+  return updated.sort((a, b) => a.startMs - b.startMs);
+}
+
+/** Group overlapping speech in chronological rows with one column per speaker. */
+export function groupTranscript(turns: TranscriptTurn[]): TranscriptTurn[][][] {
+  const rows: TranscriptTurn[][][] = [];
+  let speech: { columns: TranscriptTurn[][]; speakers: Map<string, TranscriptTurn[]>; endMs: number } | undefined;
+  for (const turn of turns) {
+    if (turn.type === "typed") {
+      rows.push([[turn]]);
+      continue;
+    }
+    if (!speech || turn.startMs >= speech.endMs) {
+      speech = { columns: [], speakers: new Map(), endMs: turn.startMs };
+      rows.push(speech.columns);
+    }
+    const speaker = turn.speakerId ?? turn.speaker;
+    let column = speech.speakers.get(speaker);
+    if (!column) {
+      column = [];
+      speech.speakers.set(speaker, column);
+      speech.columns.push(column);
+    }
+    column.push(turn);
+    speech.endMs = Math.max(speech.endMs, turn.endMs ?? turn.startMs);
+  }
+  return rows;
+}

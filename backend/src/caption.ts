@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { broadcast, managementClient } from "./lib/broadcast";
 import { env, findConnection, nowSeconds, openRoom, writeWhileRoomOpen, type Caption } from "./lib/store";
 import { readCaption, type WebSocketEvent } from "./lib/websocket";
@@ -19,15 +20,17 @@ export async function handler(event: WebSocketEvent) {
   const room = await openRoom(roomId);
   if (!room || room.ttl !== connection.ttl) return { statusCode: 404, body: "Room unavailable" };
 
-  const { segmentId, isPartial, text, startMs } = message;
+  const { segmentId, isPartial, text, startMs, endMs } = message;
   const caption: Caption = {
     type: "caption",
     segmentId,
     speaker: connection.displayName,
+    speakerId: createHash("sha256").update(connectionId).digest("base64url").slice(0, 16),
     colour: connection.colour,
     isPartial,
     text,
     startMs,
+    endMs,
     serverMs: Date.now(),
   };
   if (!isPartial) {

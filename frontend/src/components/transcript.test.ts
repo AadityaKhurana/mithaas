@@ -1,0 +1,40 @@
+import { expect, it } from "vitest";
+import { groupTranscript, toTranscriptTurn, updateTranscript, type TranscriptTurn } from "./transcript";
+
+const speech = (id: string, speakerId: string, startMs: number, endMs?: number): TranscriptTurn => ({
+  id, speaker: "Asha", speakerId, type: "spoken", text: id, startMs, endMs,
+});
+
+it("puts overlapping speakers side by side, including guests with the same name", () => {
+  const a = speech("a", "speaker-a", 10, 40);
+  const b = speech("b", "speaker-b", 20, 35);
+  const c = speech("c", "speaker-a", 25, 45);
+  const d = speech("d", "speaker-b", 45, 55);
+
+  expect(groupTranscript([a, b, c, d])).toEqual([[[a, c], [b]], [[d]]]);
+});
+
+it("keeps typed replies full width without dividing overlapping speech", () => {
+  const a = speech("a", "speaker-a", 10, 40);
+  const reply = toTranscriptTurn({ type: "typed", speaker: "Ravi", text: "Yes", serverMs: 15 });
+  const b = speech("b", "speaker-b", 20, 35);
+
+  expect(groupTranscript([a, reply, b])).toEqual([[[a], [b]], [[reply]]]);
+});
+
+it("keeps older captions without a known end time in separate rows", () => {
+  const a = speech("a", "speaker-a", 10);
+  const b = speech("b", "speaker-b", 11, 35);
+
+  expect(groupTranscript([a, b])).toEqual([[[a]], [[b]]]);
+});
+
+it("ignores stale partials and keeps their final replacement", () => {
+  const partial = { ...speech("a", "speaker-a", 10, 30), isPartial: true };
+  const stale = { ...partial, endMs: 25, text: "older" };
+  const final = { ...partial, isPartial: false, text: "finished" };
+
+  expect(updateTranscript([partial], stale)).toEqual([partial]);
+  expect(updateTranscript([partial], final)).toEqual([final]);
+  expect(updateTranscript([final], partial)).toEqual([final]);
+});
