@@ -4,7 +4,13 @@ Live, speaker-labelled captions for deaf and hard-of-hearing guests at a shared 
 
 [**Open the live demo**](https://preview.d2ljfvo0oyymsp.amplifyapp.com) · [CloudWatch dashboard (team AWS access)](https://ap-south-1.console.aws.amazon.com/cloudwatch/home?region=ap-south-1#dashboards:name=Mithaas)
 
-Conversation at a busy dinner can move faster than someone can follow, especially when several people talk at once. Mithaas uses each guest's phone as their microphone, labels the resulting captions with their name, and gives guests who cannot speak a way to reply in writing or aloud through their browser.
+## What Mithaas does
+
+At a busy dinner, overlapping voices and rapid changes of speaker can make it hard for deaf and hard-of-hearing guests to follow the conversation or find a moment to reply. Mithaas gives the table a shared, live transcript so guests can see who said what and take part.
+
+The host creates a room and shares a QR code. Each guest joins from their phone, chooses a display name, and can use that phone as their microphone. Captions appear under that name on a shared display and in each guest's own conversation feed. When overlapping speakers outgrow the available caption columns, both views switch to a responsive grid with an independently scrolling tile for each active speaker. The shared display also offers **Large text**.
+
+Guests who prefer to type or cannot speak can reply directly from their phones. **Send** posts the reply to the conversation, and **Speak & send** also reads it aloud from the sender's device. The host can switch the room to push-to-talk and close it at the end of the conversation.
 
 ## Try it
 
@@ -13,8 +19,6 @@ Conversation at a busy dinner can move faster than someone can follow, especiall
 3. Choose **Start microphone**, allow microphone access, and speak. Live partial captions become final captions on the shared screen and in the guests' conversation feeds.
 4. Type a reply and choose **Send** for a quiet reply or **Speak & send** to read it aloud on the sender's device and post it to the room.
 5. From the host tab, try **Push-to-talk** or choose **Close room** when finished.
-
-When overlapping speakers outgrow the available caption columns, both views change to a responsive grid with independently scrolling speaker tiles. The shared screen also offers **Large text**.
 
 ## Architecture
 
@@ -73,23 +77,15 @@ npm run build
 npm run synth
 ```
 
-For a local frontend against an AWS deployment, copy [frontend/.env.example](frontend/.env.example) to `frontend/.env.local`, fill in the URLs, Cognito identity pool ID, and region from your backend outputs, then run `npm run dev --workspace frontend`. Set the backend's `FrontendOrigin` to the origin serving that frontend so CORS and invite URLs match. See the [setup guide](docs/SETUP.md) and [infrastructure deployment instructions](infra/README.md) for a fresh deployment.
+See the [frontend setup](frontend/README.md) to run the app against your AWS deployment and the [infrastructure guide](infra/README.md) to provision the backend and connect Amplify Hosting.
 
-| Directory | Contents |
-| --- | --- |
-| [`frontend/`](frontend/) | React, TypeScript, microphone capture, and browser speech synthesis |
-| [`backend/`](backend/) | Room APIs, WebSocket handlers, metric publisher, and room cleanup |
-| [`infra/`](infra/) | CDK stacks and CloudWatch dashboard |
-| [`shared/`](shared/) | Client and server message types |
-| [`docs/`](docs/) | Setup, demo, consent, and test material |
-
-## Verification
-
-- Hosted checks cover room creation, QR and invite links, host reconnect, microphone mode switching, caption delivery, typed replies, browser speech synthesis, responsive speaker tiles, and room closure.
-- The shared screen measures first-partial and final-caption delays and counts duplicate captions. Wrong-speaker reports come from the viewer's **Wrong speaker?** button. A hosted smoke test using synthetic captions produced fresh data in all four CloudWatch widgets.
-- The [real-room test plan](docs/TEST-PLAN.md) defines the three-person trial and its latency and accuracy targets. Formal trial results have yet to be recorded in the repository.
-
-See the [demo script](docs/DEMO-SCRIPT.md) and [consent script](docs/CONSENT.md) for running the demo with guests.
+| Directory                                           | Contents                                                            |
+| --------------------------------------------------- | ------------------------------------------------------------------- |
+| [`frontend/`](frontend/)                           | React, TypeScript, microphone capture, and browser speech synthesis |
+| [`backend/`](backend/)                             | Room APIs, WebSocket handlers, metric publisher, and room cleanup   |
+| [`infra/`](infra/)                                 | CDK stacks and CloudWatch dashboard                                 |
+| [`shared/`](shared/)                               | Client and server message types                                     |
+| [`dev-tools/mock-server/`](dev-tools/mock-server/) | Local WebSocket test harness                                        |
 
 ## Privacy
 
