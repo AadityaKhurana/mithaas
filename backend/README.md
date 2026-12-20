@@ -12,7 +12,7 @@ npm run typecheck --workspace @mithaas/backend
 npm run build --workspace @mithaas/backend
 ```
 
-Each bundle in `backend/dist/` includes the AWS SDK modules it uses. Package each function with its bundle at the zip root and set its handler to the corresponding filename followed by `.handler`.
+Each file in `backend/dist/` includes the AWS SDK modules it uses. The deployment packages all handlers in one zip with the files at the archive root. See the [infrastructure guide](../infra/README.md) for deployment steps.
 
 ## CDK integration
 
@@ -31,7 +31,7 @@ Use Lambda proxy integrations and set the WebSocket route selection expression t
 | Rooms DynamoDB stream | `purgeRoom.handler` | `ROOMS_TABLE`, `CONNECTIONS_TABLE`, `TURNS_TABLE`, `WS_MANAGEMENT_URL` | Delete turns, notify and disconnect sockets, then delete connection and room records |
 | WebSocket `$disconnect` | `disconnect.handler` | `CONNECTIONS_TABLE`, `CONNECTION_ID_INDEX` | Query connection index, get/delete connection |
 
-`FRONTEND_URL` is the browser app's origin. For the API Gateway execute-api hostname, the WebSocket handlers derive the HTTPS callback endpoint from the request domain and stage. If using a custom domain, set `WS_MANAGEMENT_URL` on `join` and `caption` to the HTTPS callback base, including any API mapping path. Scope `execute-api:ManageConnections` to that WebSocket API and stage. [AWS callback endpoint documentation](https://docs.aws.amazon.com/apigateway/latest/developerguide/apigateway-how-to-call-websocket-api-connections.html)
+`FRONTEND_URL` is the browser app's origin. The WebSocket handlers derive the HTTPS callback endpoint from the request domain and stage unless `WS_MANAGEMENT_URL` is set. The [CDK stack](../infra/lib/mithaas-stack.ts) configures the stream-triggered cleanup handler with the stage callback URL and scopes its access to that WebSocket API.
 
 | DynamoDB table | Partition key | Sort key | Index |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Enable a `NEW_IMAGE` stream on Rooms. The purge handler consumes the transition 
 
 ## Basic smoke test after wiring
 
-1. Send `POST /rooms` and expect HTTP 201 with `roomId`, `code`, `mode`, `joinUrl`, and `screenUrl`.
+1. Send `POST /rooms` and expect HTTP 201 with the room code, guest and screen URLs, initial mode, and a private `hostToken`.
 2. Open two WebSocket clients at the stage URL with `?code=ROOM_CODE`. Send `{"action":"join","displayName":"Asha","role":"guest"}` from one and `{"action":"join","displayName":"Screen","role":"screen"}` from the other.
 3. Send `{"action":"caption","segmentId":"segment-1","isPartial":true,"text":"Hello","startMs":1797573901123,"endMs":1797573901700,"rms":0.21}` from the guest, then send it with `isPartial` set to `false`. Both clients should receive the messages with Asha's name. DynamoDB should hold one final turn.
 4. Reconnect the screen and send its join message again. The server should replay the final caption. Disconnect a client and confirm its connection row is removed.

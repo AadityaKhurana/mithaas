@@ -1,16 +1,28 @@
 # Frontend
 
-Person A owns microphone capture, the AudioWorklet, the Transcribe client, and the WebSocket client. Person B owns the React pages and caption readability.
+Mithaas uses React, TypeScript, and Vite. The host dashboard lives at `/`, the guest page at `/join/:code`, and the shared caption display at `/screen/:code`. The browser captures microphone audio through an AudioWorklet, streams it to Amazon Transcribe, and sends captions to the room WebSocket. **Speak & send** reads typed replies aloud using browser speech synthesis.
 
-Scaffold the React and TypeScript Vite app in this directory. The planned routes are `/` for the host, `/join/:code` for the guest, and `/screen/:code` for the shared display. Import WebSocket types from [shared/types.ts](../shared/types.ts).
+## Run against AWS
 
-Set `VITE_WS_URL`, `VITE_HTTP_URL`, `VITE_IDENTITY_POOL_ID`, and `VITE_REGION` in a local environment file when the infrastructure outputs are available.
+Use Node.js 22 and run these commands from the repository root:
 
-## Testing on a real phone (HTTPS required)
+```sh
+npm ci
+cp frontend/.env.example frontend/.env.local
+```
 
-Phone browsers only allow the microphone on HTTPS (or localhost), and `npm run dev -- --host` serves plain HTTP. Options:
+Fill in the four `VITE_*` deployment values using the [backend stack outputs](../infra/README.md#connect-the-frontend). Set the stack's `FrontendOrigin` to `http://localhost:5173` for a backend dedicated to local development, then start Vite:
 
-1. **Amplify preview (easiest, real certificate):** push a branch, enable branch/PR previews in Amplify Hosting, open the preview URL on the phone, and append `?debug=1`.
-2. **Vite with a self-signed cert:** `npm i -D @vitejs/plugin-basic-ssl`, add `basicSsl()` to `plugins` in `vite.config.ts` (don't commit that change unless the team agrees), run `npm run dev -- --host`, and open `https://<laptop-ip>:5173/?debug=1` on the phone. Accept the certificate warning. iOS Safari may require installing the cert profile for AudioWorklet/mic to work; if it doesn't, use option 1.
+```sh
+npm run dev --workspace frontend
+```
 
-Add `?debug=1&code=ROOM1` to any page to show the debug panel (mic level, connection state, mode, last partial/final caption). The panel uses the same `useRoomSocket` and `useTranscribe` hooks that the real pages should use.
+Use the [hosted HTTPS preview](https://preview.d2ljfvo0oyymsp.amplifyapp.com) to try the microphone on a phone. Use the [local WebSocket test harness](../dev-tools/mock-server/README.md) for protocol testing.
+
+## Checks
+
+```sh
+npm run test --workspace frontend
+npm run lint --workspace frontend
+npm run build --workspace frontend
+```

@@ -1,5 +1,3 @@
 # Lambda handlers
 
-The Node.js 22 handlers cover the WebSocket room lifecycle, captions and typed replies, mode switching, metric publishing, and room cleanup. See the [backend README](../README.md) for the routes and packaging steps.
-
-Import message types from `../../shared/types.ts`. Keep caption text out of logs.
+The [backend guide](../README.md) lists the deployed routes, data model, and smoke-test steps. Handlers use the [shared WebSocket contract](../../shared/types.ts). Keep captions and replies out of logs.
